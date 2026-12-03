@@ -112,7 +112,16 @@ public sealed class LocalApiHost : IAsyncDisposable
         // blocks that same thread, until the host's own (much longer) timeout.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         await app.StopAsync(timeout.Token).ConfigureAwait(false);
-        await app.DisposeAsync().ConfigureAwait(false);
+        // Bounded as well: an MCP client holding a streaming response open can keep disposal waiting
+        // long after the stop above gave up on it, and the exit waits on this with the UI thread.
+        try
+        {
+            await app.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // Left to finish in the background; the listener is already closed by StopAsync.
+        }
     }
 
     /// <summary>The JSON the API speaks: camelCase, enums by name, an id left out means "assign one".</summary>

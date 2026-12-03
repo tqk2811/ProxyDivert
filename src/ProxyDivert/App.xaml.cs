@@ -169,14 +169,18 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        // First, so no request is still reaching into the window while it goes away.
+        // Before anything that blocks: the waits below still pump some messages on this STA thread,
+        // so an icon left in place keeps answering right-clicks with a menu whose every command is a
+        // no-op, and looks like Exit did nothing until the slowest teardown finishes.
+        _tray?.Dispose();
+
+        // Then the API, so no request is still reaching into the window while it goes away.
 #if LOCAL_API
         _api?.DisposeAsync().AsTask().GetAwaiter().GetResult();
 #endif
 
         // Stop the redirect before the process goes away: leaving WinDivert handles open would
         // keep the target's traffic pointed at a relay that no longer exists.
-        _tray?.Dispose();
         _mainViewModel?.Dispose();
 
         // The one place left in the application that blocks on a task, and it is here on purpose.
