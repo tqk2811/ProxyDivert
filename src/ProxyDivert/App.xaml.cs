@@ -189,14 +189,21 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        // Before anything that blocks: the waits below still pump some messages on this STA thread,
-        // so an icon left in place keeps answering right-clicks with a menu whose every command is a
-        // no-op, and looks like Exit did nothing until the slowest teardown finishes.
-        _tray?.Dispose();
+        // The icon stays until everything below is done, so the process does not look gone while
+        // it is still tearing down, but it now reads "Exiting…" and ignores clicks: the waits below
+        // still pump some messages on this STA thread, and a menu acting on a window and an engine
+        // that are going away would race them. It is removed last.
+        _tray?.BeginExiting();
+
+        // One budget for the whole teardown: a VPN that never answers or a driver that will not
+        // unload must not leave a process with no window running forever. Past it, the step still
+        // pending is logged and the process ends anyway.
+        ILogger? logger = _services?.LoggerProvider.CreateLogger(nameof(App));
+        BoundedTeardown teardown = new(TimeSpan.FromSeconds(10), logger);
 
         // Then the API, so no request is still reaching into the window while it goes away.
 #if LOCAL_API
-        _api?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        if (_api is not null) teardown.Run("local API", () => _api.DisposeAsync().AsTask());
 #endif
 
         // Stop the redirect before the process goes away: leaving WinDivert handles open would
@@ -206,10 +213,22 @@ public partial class App : Application
         // The one place left in the application that blocks on a task, and it is here on purpose.
         // Everything underneath tears down asynchronously — putting a VPN down is a conversation
         // with the far side, unloading the driver takes as long as it takes — but OnExit cannot be
-        // async, and the process must not go before that work is finished. Nothing below resumes on
-        // this thread (every await in the chain is ConfigureAwait(false)), so waiting here cannot
-        // deadlock against the dispatcher.
-        if (_services is not null) _services.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        // async, and the process must not go before that work is finished (or the budget is spent).
+        // The work runs on the thread pool and nothing in it resumes on this thread (every await in
+        // the chain is ConfigureAwait(false)), so waiting here cannot deadlock against the dispatcher.
+        if (_services is not null) teardown.Run("services", () => _services.DisposeAsync().AsTask());
+
+        // Last, whether the teardown finished or not: no ghost icon left behind.
+        _tray?.Dispose();
+
+        if (teardown.TimedOut)
+        {
+            // The pending step is already logged; flush the log (bounded), let go of the instance
+            // so the next launch can start, and end the process rather than hang without a window.
+            try { _services?.LoggerProvider.Dispose(); } catch { }
+            _instanceGuard?.Dispose();
+            Environment.Exit(1);
+        }
 
         base.OnExit(e);
 

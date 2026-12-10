@@ -213,6 +213,7 @@ Hại: thêm một dịch vụ và một chặng COM nên trễ hơn, và sự k
     <sys:String x:Key="Str.Tray.Engine">Chuyển hướng traffic</sys:String>
     <sys:String x:Key="Str.Tray.Exit">Thoát</sys:String>
     <sys:String x:Key="Str.Tray.ToolTip">ProxyDivert — {0}</sys:String>
+    <sys:String x:Key="Str.Tray.Exiting">Đang thoát…</sys:String>
     <sys:String x:Key="Str.Settings.RestartHint">Chế độ DNS, chặn IPv6 và file nhật ký chỉ có hiệu lực từ lần chạy engine kế tiếp.</sys:String>
 
     <sys:String x:Key="Str.Warn.Admin">ProxyDivert phải chạy bằng quyền Administrator: WinDivert nạp driver kernel.</sys:String>

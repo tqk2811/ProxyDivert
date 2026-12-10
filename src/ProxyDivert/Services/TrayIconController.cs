@@ -41,6 +41,7 @@ public sealed class TrayIconController : IDisposable
     private readonly ILogger? _logger;
     private DispatcherTimer? _addRetryTimer;
     private DateTime _addRetryDeadline;
+    private bool _exiting;
     private bool _disposed;
 
     public TrayIconController(EngineController engine, Action openWindow, Action exit, ILogger? logger = null)
@@ -88,6 +89,18 @@ public sealed class TrayIconController : IDisposable
         _messageWindow.RemoveHook(WndProc);
         _messageWindow.Dispose();
         if (_ownsIcon) DestroyIcon(_icon);
+    }
+
+    /// <summary>
+    /// Shutdown has begun: the icon stays until the teardown is over (so the process is still seen
+    /// to be there) but says it is exiting, and clicks on it do nothing.
+    /// </summary>
+    public void BeginExiting()
+    {
+        if (_disposed || _exiting) return;
+        _exiting = true;
+        StopAddRetry();
+        UpdateToolTip();
     }
 
     private void OnEnginePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -156,7 +169,7 @@ public sealed class TrayIconController : IDisposable
     };
 
     private string ToolTipText()
-        => Loc.F("Str.Tray.ToolTip", Loc.S(_engine.IsRunning ? "Str.App.Running" : "Str.App.Stopped"));
+        => _exiting ? Loc.S("Str.Tray.Exiting") : Loc.F("Str.Tray.ToolTip", Loc.S(_engine.IsRunning ? "Str.App.Running" : "Str.App.Stopped"));
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -168,6 +181,8 @@ public sealed class TrayIconController : IDisposable
         if (msg != CallbackMessage) return IntPtr.Zero;
 
         handled = true;
+        // The window and the engine are going away: opening or toggling them now would race it.
+        if (_exiting) return IntPtr.Zero;
         try
         {
             switch ((int)lParam)
