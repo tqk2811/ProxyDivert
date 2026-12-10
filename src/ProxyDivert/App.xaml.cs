@@ -18,6 +18,10 @@ namespace ProxyDivert;
 
 public partial class App : Application
 {
+    // Fixed for good: a second build of the app must find the first one's objects.
+    private const string InstanceName = @"Global\ProxyDivert-7101d0ce-b724-4e86-9d1d-cb49e9c4b6a8";
+
+    private SingleInstanceGuard? _instanceGuard;
     private AppServices? _services;
     private EngineController? _engine;
     private TrayIconController? _tray;
@@ -47,6 +51,21 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Before anything else: a second copy (the logon task and a manual start racing each other)
+        // must not read the config, load the driver or put up a tray icon. It asks the running one
+        // to show its window and leaves.
+        _instanceGuard = new SingleInstanceGuard(InstanceName);
+        if (!_instanceGuard.TryAcquire())
+        {
+            _instanceGuard.SignalExisting();
+            _instanceGuard.Dispose();
+            _instanceGuard = null;
+            Shutdown();
+            return;
+        }
+        _instanceGuard.ListenForShow(() => Dispatcher.BeginInvoke(ShowWindow));
+
         HorizontalWheelScroll.Register();
 
         // Reads the configuration file and builds the container, and nothing else: no sweep of the
@@ -192,5 +211,8 @@ public partial class App : Application
         if (_services is not null) _services.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
         base.OnExit(e);
+
+        // Last: the next launch may only start once this one has really let go of everything.
+        _instanceGuard?.Dispose();
     }
 }
