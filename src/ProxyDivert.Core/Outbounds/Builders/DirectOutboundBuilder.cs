@@ -1,3 +1,4 @@
+using ProxyDivert.Core.Outbounds.Extensions;
 using ProxyDivert.Core.Routing.Enums;
 using ProxyDivert.Core.Routing.Models;
 using TqkLibrary.Proxy.ProxySources;
@@ -16,7 +17,7 @@ public sealed class DirectOutboundBuilder : IOutboundSourceBuilder
 
     public IOutboundInstance Build(Outbound outbound, OutboundBuildContext context)
     {
-        var source = new LocalProxySource { TlsHandshakeChunkSize = outbound.EffectiveTlsChunkSize };
+        var source = new LocalProxySource { TlsHandshakeChunkSize = outbound.EffectiveTlsChunkSize, TlsSplitMode = outbound.EffectiveTlsSplitMode.ToTlsSplitMode() };
         return new OutboundInstance(
             outbound.Id, context.Signature, source,
             setIpv6Support: supported => source.AllowIpv6 = supported);

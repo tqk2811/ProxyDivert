@@ -132,8 +132,8 @@ public sealed class Outbound
 
     /// <summary>
     /// Hides the SNI of the TLS ClientHello from a DPI box on the way out: the ClientHello is
-    /// re-framed into several TLS records around the host name, the name itself
-    /// <see cref="AntiDpiChunkSize"/> bytes per record. Only Direct and the plain proxies carry
+    /// split around the host name, the name itself <see cref="AntiDpiChunkSize"/> bytes per piece,
+    /// in the way <see cref="AntiDpiSplitMode"/> says. Only Direct and the plain proxies carry
     /// the ClientHello in a form a box on the path can read — see <see cref="SupportsAntiDpi"/>.
     /// </summary>
     public bool AntiDpiTls { get; set; }
@@ -152,6 +152,13 @@ public sealed class Outbound
 
     public const int DefaultAntiDpiChunkSize = 2;
 
+    /// <summary>
+    /// How <see cref="AntiDpiTls"/> splits the ClientHello: over TCP segments of one unchanged
+    /// record (the default, and what a configuration without the field loads as) or into several
+    /// TLS records.
+    /// </summary>
+    public AntiDpiSplitMode AntiDpiSplitMode { get; set; } = AntiDpiSplitMode.TcpSegments;
+
     // A VPN and SSH carry the connection encrypted, so a DPI box on the path sees no name to hide;
     // Block sends nothing at all.
     [JsonIgnore]
@@ -165,6 +172,11 @@ public sealed class Outbound
     // hand-edited 0 in the config cannot turn a switch off behind the user's back.
     [JsonIgnore]
     public int EffectiveTlsChunkSize => AntiDpiTls && SupportsAntiDpi ? Math.Max(1, AntiDpiChunkSize) : 0;
+
+    // The split mode the source is to be given; only means something while the TLS switch is
+    // live, so it reads as the default otherwise and two outbounds that split nothing compare equal.
+    [JsonIgnore]
+    public AntiDpiSplitMode EffectiveTlsSplitMode => EffectiveTlsChunkSize > 0 ? AntiDpiSplitMode : AntiDpiSplitMode.TcpSegments;
 
     [JsonIgnore]
     public int EffectiveConnectChunkSize => AntiDpiConnect && SupportsAntiDpiConnect ? Math.Max(1, AntiDpiChunkSize) : 0;
@@ -180,19 +192,23 @@ public sealed class Outbound
     /// connections, the tunnel supervision) keeps treating it as the outbound it is, and only the
     /// registry, which keys by the switches as well, builds it a source of its own.
     /// </remarks>
-    public Outbound WithAntiDpi(bool? tls, bool? connect, int? chunkSize = null)
+    public Outbound WithAntiDpi(bool? tls, bool? connect, int? chunkSize = null, AntiDpiSplitMode? splitMode = null)
     {
         bool wantTls = tls ?? AntiDpiTls;
         bool wantConnect = connect ?? AntiDpiConnect;
         int wantChunk = chunkSize is >= 1 ? chunkSize.Value : AntiDpiChunkSize;
-        if (wantTls == AntiDpiTls && wantConnect == AntiDpiConnect && wantChunk == AntiDpiChunkSize) return this;
+        AntiDpiSplitMode wantSplit = splitMode is { } s && Enum.IsDefined(s) ? s : AntiDpiSplitMode;
+        if (wantTls == AntiDpiTls && wantConnect == AntiDpiConnect && wantChunk == AntiDpiChunkSize
+            && wantSplit == AntiDpiSplitMode) return this;
 
         var copy = (Outbound)MemberwiseClone();
         copy.AntiDpiTls = wantTls;
         copy.AntiDpiConnect = wantConnect;
         copy.AntiDpiChunkSize = wantChunk;
+        copy.AntiDpiSplitMode = wantSplit;
         return copy.EffectiveTlsChunkSize == EffectiveTlsChunkSize
             && copy.EffectiveConnectChunkSize == EffectiveConnectChunkSize
+            && copy.EffectiveTlsSplitMode == EffectiveTlsSplitMode
             ? this
             : copy;
     }

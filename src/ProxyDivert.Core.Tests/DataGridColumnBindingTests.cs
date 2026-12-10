@@ -38,6 +38,7 @@ public class DataGridColumnBindingTests
         public Array Matchers { get; } = Enum.GetValues(typeof(ProxyDivert.Core.Routing.Enums.HostMatcherType));
         public Array ArgumentMatchers { get; } = Enum.GetValues(typeof(ProxyDivert.Core.Routing.Enums.ArgumentMatcherType));
         public Array UdpModes { get; } = Enum.GetValues(typeof(ProxyDivert.Core.Routing.Enums.UdpMode));
+        public Array AntiDpiSplitModes { get; } = Enum.GetValues(typeof(ProxyDivert.Core.Routing.Enums.AntiDpiSplitMode));
         public ObservableCollection<object> Policies { get; } = new();
         public ObservableCollection<object> Outbounds { get; } = new();
         public ObservableCollection<object> Rules { get; } = new();
@@ -375,9 +376,9 @@ public class DataGridColumnBindingTests
         // in the first place — and the process filter's policy column is now one of those too, since
         // a filter names several policies in an order a drop-down cannot show.
         //
-        // Three left: the outbound type and IPv6 pickers, and the rule matcher. A rule no longer
-        // names an outbound — its policy does — so that column is gone.
-        Assert.Equal(3, inspected);
+        // Four left: the outbound type, IPv6 and anti-DPI split pickers, and the rule matcher. A
+        // rule no longer names an outbound — its policy does — so that column is gone.
+        Assert.Equal(4, inspected);
 
         Assert.True(empty.Count == 0,
             "These combo columns resolved no ItemsSource, so their drop-downs would open empty:"

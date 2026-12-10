@@ -190,6 +190,11 @@ public sealed class AppConfig
         // A policy's size below 1 would quietly follow the outbound; say so by clearing it.
         foreach (RoutingPolicy policy in Policies)
             if (policy.AntiDpiChunkSize < 1) policy.AntiDpiChunkSize = null;
+        // A split mode the code does not know (a hand-edited number) runs as the default.
+        foreach (Outbound outbound in Outbounds)
+            if (!Enum.IsDefined(outbound.AntiDpiSplitMode)) outbound.AntiDpiSplitMode = AntiDpiSplitMode.TcpSegments;
+        foreach (RoutingPolicy policy in Policies)
+            if (policy.AntiDpiSplitMode is { } mode && !Enum.IsDefined(mode)) policy.AntiDpiSplitMode = null;
 
         RestoreBuiltInPolicy();
 

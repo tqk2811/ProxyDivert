@@ -90,7 +90,8 @@
     <sys:String x:Key="Str.Outbound.AntiDpiTls">Chống DPI TLS</sys:String>
     <sys:String x:Key="Str.Outbound.AntiDpiConnect">Chống DPI CONNECT</sys:String>
     <sys:String x:Key="Str.Outbound.AntiDpiChunk">Số byte DPI</sys:String>
-    <sys:String x:Key="Str.Outbound.AntiDpiHint">Giấu tên miền đích khỏi bộ lọc DPI. TLS: ClientHello được tách thành nhiều TLS record quanh tên miền trong SNI, tên miền mỗi record chừng này byte (Direct, HTTP, SOCKS4, SOCKS5). CONNECT: tên miền trong lệnh CONNECT gửi tới proxy được gửi mỗi lần chừng này byte (chỉ proxy; vài proxy xử lý kém).</sys:String>
+    <sys:String x:Key="Str.Outbound.AntiDpiSplit">Cách tách DPI</sys:String>
+    <sys:String x:Key="Str.Outbound.AntiDpiHint">Giấu tên miền đích khỏi bộ lọc DPI. TLS: ClientHello được tách quanh tên miền trong SNI, tên miền mỗi mảnh chừng này byte (Direct, HTTP, SOCKS4, SOCKS5); Cách tách DPI chọn kiểu: TCP segment giữ nguyên một TLS record, chỉ chia nhỏ lần ghi (server nào cũng nhận), TLS record tách thành nhiều record (vài server, vd chạy sau Azure, không trả lời). CONNECT: tên miền trong lệnh CONNECT gửi tới proxy được gửi mỗi lần chừng này byte (chỉ proxy; vài proxy xử lý kém).</sys:String>
     <sys:String x:Key="Str.Outbound.TestOk">Kết nối thành công.</sys:String>
     <sys:String x:Key="Str.Outbound.TestFailed">Kết nối thất bại:</sys:String>
     <sys:String x:Key="Str.Outbound.Hint">Direct và Block luôn tồn tại. Với VPN, ô URL là file cấu hình (.ovpn, .conf, .vpn) hoặc chính máy chủ, dạng sstp://vpn.example.com:443 — xem README. File .conf chạy bằng wireproxy nên không chở UDP; VPN loại khác chạy trong tiến trình này thì chở được. Với SSH, ô URL là máy chủ, dạng ssh://user@host:22; có file khoá thì ô mật khẩu là passphrase của khoá. SSH không chở UDP.</sys:String>
@@ -123,6 +124,7 @@
     <sys:String x:Key="Str.Rules.DohEndpointTip">Máy chủ DNS qua HTTPS cho policy này. Để trống thì dùng máy chủ đặt trong Cài đặt. Giá trị không phải URL http(s) cũng quay về máy chủ đó.</sys:String>
     <sys:String x:Key="Str.Rules.AntiDpiStateHint">Tick: bật cho bộ luật này. Trống: tắt. Ô vuông đặc: theo outbound.</sys:String>
     <sys:String x:Key="Str.Rules.AntiDpiChunkHint">Số byte tên miền mỗi mảnh cho bộ luật này; để trống thì dùng của outbound.</sys:String>
+    <sys:String x:Key="Str.Rules.AntiDpiSplitHint">Cách tách ClientHello cho bộ luật này: TCP segment (giữ nguyên một TLS record, server nào cũng nhận) hoặc TLS record (nhiều record; vài server không trả lời). Trống: theo outbound.</sys:String>
     <sys:String x:Key="Str.Rules.PatternProblems">Các luật sau không bao giờ khớp được với cách viết hiện tại:</sys:String>
     <sys:String x:Key="Str.Rules.BlockQuicHint">Thứ gì khớp các luật này thì đi qua đường ra của bộ luật; thứ không khớp rơi xuống bộ luật kế tiếp trong bộ lọc, không bộ luật nào nhận thì đi thẳng. Chặn QUIC để trình duyệt lùi về TCP — thứ mà proxy thật sự chở được. Chống DPI: tick là bật cho thứ khớp các luật này, trống là tắt, ô vuông đặc là theo outbound. Cài đặt của bộ luật thắng cài đặt outbound.</sys:String>
 
@@ -275,6 +277,8 @@ Hại: thêm một dịch vụ và một chặng COM nên trễ hơn, và sự k
     <sys:String x:Key="Enum.OutboundKind.Vpn">VPN</sys:String>
     <sys:String x:Key="Enum.OutboundKind.Ssh">SSH</sys:String>
 
+    <sys:String x:Key="Enum.AntiDpiSplitMode.TcpSegments">TCP segment</sys:String>
+    <sys:String x:Key="Enum.AntiDpiSplitMode.TlsRecords">TLS record</sys:String>
     <sys:String x:Key="Enum.Ipv6Support.Auto">Tự động</sys:String>
     <sys:String x:Key="Enum.Ipv6Support.Enabled">Bật</sys:String>
     <sys:String x:Key="Enum.Ipv6Support.Disabled">Tắt</sys:String>

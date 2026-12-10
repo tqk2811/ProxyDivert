@@ -1,10 +1,14 @@
 using System;
+using System.IO;
+using System.Text.Json.Nodes;
+using ProxyDivert.Core.Configuration;
 using ProxyDivert.Core.Configuration.Models;
 using ProxyDivert.Core.Outbounds;
 using ProxyDivert.Core.Outbounds.Builders;
 using ProxyDivert.Core.Routing.Enums;
 using ProxyDivert.Core.Routing.Models;
 using ProxyDivert.ViewModels;
+using TqkLibrary.Proxy.Enums;
 using TqkLibrary.Proxy.ProxySources;
 using Xunit;
 
@@ -43,6 +47,85 @@ public class AntiDpiOutboundTests
         var source = (LocalProxySource)Build(new DirectOutboundBuilder(), Make(OutboundKind.Direct, null, tls, connect: true)).Source;
 
         Assert.Equal(expected, source.TlsHandshakeChunkSize);
+    }
+
+    [Fact]
+    public void SplitMode_DefaultsToTcpSegments_AndReachesEverySource()
+    {
+        Assert.Equal(AntiDpiSplitMode.TcpSegments, Outbound.CreateDirect().AntiDpiSplitMode);
+
+        var direct = (LocalProxySource)Build(new DirectOutboundBuilder(), Make(OutboundKind.Direct, null, true)).Source;
+        Assert.Equal(TlsSplitMode.TcpSegments, direct.TlsSplitMode);
+
+        Outbound records(OutboundKind kind, string? url)
+        {
+            Outbound o = Make(kind, url, true);
+            o.AntiDpiSplitMode = AntiDpiSplitMode.TlsRecords;
+            return o;
+        }
+        Assert.Equal(TlsSplitMode.TlsRecords, ((LocalProxySource)Build(new DirectOutboundBuilder(), records(OutboundKind.Direct, null)).Source).TlsSplitMode);
+        Assert.Equal(TlsSplitMode.TlsRecords, ((HttpProxySource)Build(new HttpProxyOutboundBuilder(), records(OutboundKind.HttpProxy, "http://127.0.0.1:8080")).Source).TlsSplitMode);
+        Assert.Equal(TlsSplitMode.TlsRecords, ((Socks5ProxySource)Build(new Socks5OutboundBuilder(), records(OutboundKind.Socks5, "socks5://127.0.0.1:1080")).Source).TlsSplitMode);
+        Assert.Equal(TlsSplitMode.TlsRecords, ((Socks4ProxySource)Build(new Socks4OutboundBuilder(), records(OutboundKind.Socks4, "socks4://127.0.0.1:1080")).Source).TlsSplitMode);
+    }
+
+    [Fact]
+    public void Signature_ChangesWithTheSplitMode_OnlyWhileTlsIsOn()
+    {
+        Outbound outbound = Make(OutboundKind.Direct, null, false);
+        string off = OutboundSignature.Of(outbound);
+        outbound.AntiDpiSplitMode = AntiDpiSplitMode.TlsRecords;
+        Assert.Equal(off, OutboundSignature.Of(outbound));
+
+        outbound.AntiDpiTls = true;
+        string records = OutboundSignature.Of(outbound);
+        outbound.AntiDpiSplitMode = AntiDpiSplitMode.TcpSegments;
+        Assert.NotEqual(records, OutboundSignature.Of(outbound));
+    }
+
+    [Fact]
+    public void ConfigWithoutTheField_LoadsAsTcpSegments()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"pd-split-{Guid.NewGuid():N}.json");
+        try
+        {
+            AppConfig config = AppConfig.CreateDefault();
+            foreach (Outbound o in config.Outbounds) o.AntiDpiSplitMode = AntiDpiSplitMode.TlsRecords;
+            foreach (RoutingPolicy p in config.Policies) p.AntiDpiSplitMode = AntiDpiSplitMode.TlsRecords;
+            var store = new ConfigStore(path);
+            store.Save(config);
+
+            // Saved as the enum's name, as every other enum in the file.
+            JsonNode root = JsonNode.Parse(File.ReadAllText(path))!;
+            Assert.Equal("TlsRecords", (string?)root["Outbounds"]![0]!["AntiDpiSplitMode"]);
+            Assert.Equal("TlsRecords", (string?)root["Policies"]![0]!["AntiDpiSplitMode"]);
+
+            // A file from before the field existed.
+            foreach (JsonNode? o in root["Outbounds"]!.AsArray()) o!.AsObject().Remove("AntiDpiSplitMode");
+            foreach (JsonNode? p in root["Policies"]!.AsArray()) p!.AsObject().Remove("AntiDpiSplitMode");
+            File.WriteAllText(path, root.ToJsonString());
+
+            AppConfig loaded = store.Load();
+            Assert.All(loaded.Outbounds, o => Assert.Equal(AntiDpiSplitMode.TcpSegments, o.AntiDpiSplitMode));
+            Assert.All(loaded.Policies, p => Assert.Null(p.AntiDpiSplitMode));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Normalize_PutsAnUnknownSplitModeBack()
+    {
+        AppConfig config = AppConfig.CreateDefault();
+        config.Outbounds[0].AntiDpiSplitMode = (AntiDpiSplitMode)42;
+        config.Policies[0].AntiDpiSplitMode = (AntiDpiSplitMode)42;
+
+        config.Normalize();
+
+        Assert.Equal(AntiDpiSplitMode.TcpSegments, config.Outbounds[0].AntiDpiSplitMode);
+        Assert.Null(config.Policies[0].AntiDpiSplitMode);
     }
 
     [Fact]

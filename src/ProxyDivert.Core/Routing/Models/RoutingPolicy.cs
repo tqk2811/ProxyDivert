@@ -76,6 +76,9 @@ public sealed class RoutingPolicy
     // Bytes of the name per piece for this policy; null follows the outbound.
     public int? AntiDpiChunkSize { get; set; }
 
+    // How the TLS switch splits the ClientHello for this policy; null follows the outbound.
+    public AntiDpiSplitMode? AntiDpiSplitMode { get; set; }
+
     // Secure DNS, process side: a DNS query from a process this policy is applied to, whose name
     // the policy claims, is answered over DNS over HTTPS through the policy's outbound instead of
     // leaving as plain UDP/53. Like anti-DPI, only the policy whose rule matched has a say.

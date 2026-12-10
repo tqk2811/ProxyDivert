@@ -193,6 +193,13 @@ public sealed partial class OutboundRowViewModel : ObservableObject
         }
     }
 
+    /// <summary>How the TLS switch splits the ClientHello: TCP segments (the default) or TLS records.</summary>
+    public AntiDpiSplitMode AntiDpiSplitMode
+    {
+        get => Model.AntiDpiSplitMode;
+        set => WriteAntiDpi(SupportsAntiDpi, Model.AntiDpiSplitMode, value, v => Model.AntiDpiSplitMode = v);
+    }
+
     private bool WriteAntiDpi<T>(bool supported, T current, T value, Action<T> apply, [CallerMemberName] string? property = null)
     {
         if (!supported || EqualityComparer<T>.Default.Equals(current, value))

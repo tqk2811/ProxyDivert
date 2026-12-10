@@ -174,7 +174,7 @@ public sealed class RoutingPolicyResolver
                 if (TryGetUsableOutbound(policy.Source.OutboundId, out Outbound? outbound))
                 {
                     if (applyAntiDpi)
-                        outbound = outbound!.WithAntiDpi(policy.Source.AntiDpiTls, policy.Source.AntiDpiConnect, policy.Source.AntiDpiChunkSize);
+                        outbound = outbound!.WithAntiDpi(policy.Source.AntiDpiTls, policy.Source.AntiDpiConnect, policy.Source.AntiDpiChunkSize, policy.Source.AntiDpiSplitMode);
                     return new RouteDecision(outbound!, policy.Source, rule.Source);
                 }
             }

@@ -36,6 +36,7 @@ public static class OutboundSignature
           .Append(outbound.IsEnabled ? '1' : '0').Append('|')
           .Append((int)outbound.Ipv6Support).Append('|')
           .Append(outbound.EffectiveTlsChunkSize).Append('|')
+          .Append((int)outbound.EffectiveTlsSplitMode).Append('|')
           .Append(outbound.EffectiveConnectChunkSize);
 
         // A VPN's real settings often live in the file the outbound merely points at, so the path

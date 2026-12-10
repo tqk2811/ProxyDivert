@@ -266,6 +266,12 @@
                                             </Style>
                                         </DataGridTextColumn.EditingElementStyle>
                                         </DataGridTextColumn>
+                    <DataGridComboBoxColumn Header="{b:LocalizedBinding Str.Outbound.AntiDpiSplit}" b:ColumnLayoutBehavior.ColumnKey="antiDpiSplit"
+                                            SelectedItemBinding="{Binding AntiDpiSplitMode, UpdateSourceTrigger=PropertyChanged}"
+                                            ItemsSource="{Binding Data.AntiDpiSplitModes, Source={StaticResource Vm}}"
+                                            ElementStyle="{StaticResource EnumComboColumn}"
+                                            EditingElementStyle="{StaticResource EnumComboColumn}"
+                                            CellStyle="{StaticResource AntiDpiCell}" Width="120"/>
                     <!-- The tunnel switch. A VPN's connection is the user's session with their
                          provider, not part of a redirection run: this connects and disconnects it
                          on its own, WinDivert on or off. Switching WinDivert ON connects whatever

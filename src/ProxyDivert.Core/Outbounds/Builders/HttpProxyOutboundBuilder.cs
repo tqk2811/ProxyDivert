@@ -1,4 +1,5 @@
 using System;
+using ProxyDivert.Core.Outbounds.Extensions;
 using ProxyDivert.Core.Routing.Enums;
 using ProxyDivert.Core.Routing.Models;
 using TqkLibrary.Proxy.Authentications;
@@ -21,6 +22,7 @@ public sealed class HttpProxyOutboundBuilder : IOutboundSourceBuilder
             source.Credential = new ProxyCredential(outbound.Username!, outbound.Password!);
         source.ConnectRequestChunkSize = outbound.EffectiveConnectChunkSize;
         source.TlsHandshakeChunkSize = outbound.EffectiveTlsChunkSize;
+        source.TlsSplitMode = outbound.EffectiveTlsSplitMode.ToTlsSplitMode();
 
         // No IPv6 switch handed over. CONNECT gives the upstream a name and the upstream resolves
         // it, so nothing on this side can keep AAAA records out of that answer — the property that

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using ProxyDivert.Core.Routing.Enums;
 using ProxyDivert.Core.Routing.Models;
 
 namespace ProxyDivert.Core.Outbounds;
@@ -304,15 +305,15 @@ public sealed class OutboundRegistry : IDisposable, IAsyncDisposable
     // dictionary actually kept is ever built.
     // An outbound's instances are kept per effective anti-DPI chunk sizes, so a policy that turns the
     // switches on for a few sites gets a source of its own while the rest share the outbound's.
-    private readonly record struct InstanceKey(Guid Id, int TlsChunk, int ConnectChunk)
+    private readonly record struct InstanceKey(Guid Id, int TlsChunk, int ConnectChunk, AntiDpiSplitMode TlsSplit)
     {
         // The sizes the source is actually built with, so settings that build the same source share it.
         public static InstanceKey Of(Outbound outbound)
-            => new InstanceKey(outbound.Id, outbound.EffectiveTlsChunkSize, outbound.EffectiveConnectChunkSize);
+            => new InstanceKey(outbound.Id, outbound.EffectiveTlsChunkSize, outbound.EffectiveConnectChunkSize, outbound.EffectiveTlsSplitMode);
 
         // The outbound as this key builds it, for comparing against an edited configuration.
         public Outbound Apply(Outbound outbound)
-            => outbound.WithAntiDpi(TlsChunk > 0, ConnectChunk > 0, Math.Max(TlsChunk, ConnectChunk) is int n && n > 0 ? n : null);
+            => outbound.WithAntiDpi(TlsChunk > 0, ConnectChunk > 0, Math.Max(TlsChunk, ConnectChunk) is int n && n > 0 ? n : null, TlsSplit);
     }
 
     private sealed class Entry

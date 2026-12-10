@@ -39,6 +39,12 @@ public sealed partial class RulesViewModel : ObservableObject
 
     public Array UdpModes { get; } = Enum.GetValues(typeof(UdpMode));
 
+    // null first: the policy follows its outbound's split mode, shown as the empty choice.
+    public IReadOnlyList<AntiDpiSplitMode?> PolicyAntiDpiSplitModes { get; } = new AntiDpiSplitMode?[]
+    {
+        null, AntiDpiSplitMode.TcpSegments, AntiDpiSplitMode.TlsRecords,
+    };
+
     [ObservableProperty]
     private PolicyRowViewModel? _selectedPolicy;
 

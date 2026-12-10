@@ -1,4 +1,5 @@
 using System;
+using ProxyDivert.Core.Outbounds.Extensions;
 using ProxyDivert.Core.Routing.Enums;
 using ProxyDivert.Core.Routing.Models;
 using TqkLibrary.Proxy.ProxySources;
@@ -25,6 +26,7 @@ public sealed class Socks4OutboundBuilder : IOutboundSourceBuilder
             IsUseSocks4A = isSocks4a,
             ConnectRequestChunkSize = outbound.EffectiveConnectChunkSize,
             TlsHandshakeChunkSize = outbound.EffectiveTlsChunkSize,
+            TlsSplitMode = outbound.EffectiveTlsSplitMode.ToTlsSplitMode(),
         };
         return new OutboundInstance(outbound.Id, context.Signature, source);
     }

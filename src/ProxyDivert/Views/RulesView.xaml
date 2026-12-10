@@ -159,6 +159,12 @@
                                  IsEnabled="{Binding SelectedPolicySupportsAntiDpi}"
                                  ToolTip="{DynamicResource Str.Rules.AntiDpiChunkHint}"
                                  Width="50" Margin="8,0,0,0" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource Str.Outbound.AntiDpiSplit}" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                        <ComboBox ItemsSource="{Binding PolicyAntiDpiSplitModes}" SelectedItem="{Binding SelectedPolicy.AntiDpiSplitMode}"
+                                  ItemTemplate="{StaticResource EnumItemTemplate}"
+                                  IsEnabled="{Binding SelectedPolicySupportsAntiDpi}"
+                                  ToolTip="{DynamicResource Str.Rules.AntiDpiSplitHint}"
+                                  Width="130" Margin="8,0,0,0"/>
                     </WrapPanel>
 
                     <WrapPanel Margin="0,6,0,0" VerticalAlignment="Center">

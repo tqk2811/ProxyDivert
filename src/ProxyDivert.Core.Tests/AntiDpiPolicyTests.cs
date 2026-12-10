@@ -60,6 +60,33 @@ public class AntiDpiPolicyTests
     }
 
     [Fact]
+    public void Policy_split_mode_wins_over_the_outbound_and_null_follows_it()
+    {
+        Outbound direct = Make(OutboundKind.Direct, null, tls: true);
+        Assert.Equal(AntiDpiSplitMode.TcpSegments, direct.AntiDpiSplitMode);
+
+        RoutingPolicy records = PolicyFor(direct, "azure.example", tls: null);
+        records.AntiDpiSplitMode = AntiDpiSplitMode.TlsRecords;
+        RouteDecision decision = Resolver(records, direct).Resolve(Target("www.azure.example"));
+        Assert.Equal(AntiDpiSplitMode.TlsRecords, decision.Outbound.EffectiveTlsSplitMode);
+        Assert.NotSame(direct, decision.Outbound);
+        Assert.Equal(AntiDpiSplitMode.TcpSegments, direct.AntiDpiSplitMode);
+
+        RouteDecision following = Resolver(PolicyFor(direct, "azure.example", tls: null), direct).Resolve(Target("www.azure.example"));
+        Assert.Same(direct, following.Outbound);
+    }
+
+    [Fact]
+    public void Policy_split_mode_with_TLS_off_changes_nothing()
+    {
+        Outbound direct = Make(OutboundKind.Direct, null);
+        RoutingPolicy policy = PolicyFor(direct, "azure.example", tls: null);
+        policy.AntiDpiSplitMode = AntiDpiSplitMode.TlsRecords;
+
+        Assert.Same(direct, Resolver(policy, direct).Resolve(Target("azure.example")).Outbound);
+    }
+
+    [Fact]
     public void Policy_turns_TLS_off_over_an_outbound_that_has_it_on()
     {
         Outbound direct = Make(OutboundKind.Direct, null, tls: true);

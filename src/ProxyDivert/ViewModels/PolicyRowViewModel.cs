@@ -121,6 +121,18 @@ public sealed partial class PolicyRowViewModel : ObservableObject
         }
     }
 
+    /// <summary>How the TLS switch splits the ClientHello for this policy, or null to use the outbound's.</summary>
+    public AntiDpiSplitMode? AntiDpiSplitMode
+    {
+        get => Model.AntiDpiSplitMode;
+        set
+        {
+            if (value == Model.AntiDpiSplitMode) return;
+            Model.AntiDpiSplitMode = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Secure DNS for the DNS queries the matched app sends itself.</summary>
     public bool SecureDnsProcess
     {

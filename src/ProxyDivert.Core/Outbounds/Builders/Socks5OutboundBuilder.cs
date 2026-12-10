@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using ProxyDivert.Core.Outbounds.Extensions;
 using ProxyDivert.Core.Routing.Enums;
 using ProxyDivert.Core.Routing.Models;
 using TqkLibrary.Proxy.Authentications;
@@ -24,6 +25,7 @@ public sealed class Socks5OutboundBuilder : IOutboundSourceBuilder
             : new Socks5ProxySource(endPoint, context.LoggerFactory);
         source.ConnectRequestChunkSize = outbound.EffectiveConnectChunkSize;
         source.TlsHandshakeChunkSize = outbound.EffectiveTlsChunkSize;
+        source.TlsSplitMode = outbound.EffectiveTlsSplitMode.ToTlsSplitMode();
 
         // No IPv6 switch handed over: the destination goes to the upstream as a name and the
         // upstream resolves it. See HttpProxyOutboundBuilder for the same reasoning at length.

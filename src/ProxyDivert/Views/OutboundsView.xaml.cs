@@ -23,7 +23,7 @@ public partial class OutboundsView : UserControl
         string? key = ColumnLayoutBehavior.GetColumnKey(e.Column);
         if (key is "antiDpiConnect")
             e.Cancel = !row.SupportsAntiDpiConnect;
-        else if (key is "antiDpi" or "antiDpiChunk")
+        else if (key is "antiDpi" or "antiDpiChunk" or "antiDpiSplit")
             e.Cancel = !row.SupportsAntiDpi;
         else if (!row.IsEditable)
             e.Cancel = true;
