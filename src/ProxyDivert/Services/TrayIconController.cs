@@ -1,7 +1,9 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Extensions.Logging;
 using ProxyDivert.Localization;
 using ProxyDivert.Services.Native;
 using static ProxyDivert.Services.Native.TrayNativeMethods;
@@ -24,6 +26,11 @@ public sealed class TrayIconController : IDisposable
     private const uint CommandEngine = 2;
     private const uint CommandExit = 3;
 
+    // At logon the app can start before Explorer's notification area is ready to take an icon:
+    // the add fails and, with no TaskbarCreated broadcast to come, the icon would never appear.
+    private static readonly TimeSpan AddRetryInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan AddRetryLimit = TimeSpan.FromMinutes(2);
+
     private readonly EngineController _engine;
     private readonly Action _openWindow;
     private readonly Action _exit;
@@ -31,10 +38,14 @@ public sealed class TrayIconController : IDisposable
     private readonly IntPtr _icon;
     private readonly bool _ownsIcon;
     private readonly int _taskbarCreatedMessage;
+    private readonly ILogger? _logger;
+    private DispatcherTimer? _addRetryTimer;
+    private DateTime _addRetryDeadline;
     private bool _disposed;
 
-    public TrayIconController(EngineController engine, Action openWindow, Action exit)
+    public TrayIconController(EngineController engine, Action openWindow, Action exit, ILogger? logger = null)
     {
+        _logger = logger;
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _openWindow = openWindow ?? throw new ArgumentNullException(nameof(openWindow));
         _exit = exit ?? throw new ArgumentNullException(nameof(exit));
@@ -54,7 +65,9 @@ public sealed class TrayIconController : IDisposable
         // broadcast unless this window lets it through: without it the icon is gone for good after
         // an Explorer restart, and with the window closed that is the only way back in.
         ChangeWindowMessageFilterEx(_messageWindow.Handle, (uint)_taskbarCreatedMessage, MSGFLT_ALLOW, IntPtr.Zero);
-        AddIcon();
+        // Hook and filter are in place before the first add, so a TaskbarCreated arriving any time
+        // from here on re-adds the icon.
+        if (!AddIcon()) StartAddRetry();
 
         // The tooltip says whether redirection is on, in the current language.
         _engine.PropertyChanged += OnEnginePropertyChanged;
@@ -65,6 +78,7 @@ public sealed class TrayIconController : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        StopAddRetry();
         _engine.PropertyChanged -= OnEnginePropertyChanged;
         LocalizationManager.LanguageChanged -= UpdateToolTip;
         // Without this the icon is left in the notification area as a ghost until something makes
@@ -81,11 +95,44 @@ public sealed class TrayIconController : IDisposable
         if (e.PropertyName is null or nameof(EngineController.State)) UpdateToolTip();
     }
 
-    private void AddIcon()
+    /// <summary>Adds the icon, or updates it when already there. False when the shell took neither.</summary>
+    private bool AddIcon()
     {
         NOTIFYICONDATA data = CreateData(NIF_MESSAGE | NIF_ICON | NIF_TIP);
         // Already there when TaskbarCreated raced with startup.
-        if (!Shell_NotifyIcon(NIM_ADD, ref data)) Shell_NotifyIcon(NIM_MODIFY, ref data);
+        return Shell_NotifyIcon(NIM_ADD, ref data) || Shell_NotifyIcon(NIM_MODIFY, ref data);
+    }
+
+    private void StartAddRetry()
+    {
+        if (_addRetryTimer is not null) return;
+        _logger?.LogWarning("tray icon could not be added; retrying every {Interval}s",
+            AddRetryInterval.TotalSeconds);
+        _addRetryDeadline = DateTime.UtcNow + AddRetryLimit;
+        _addRetryTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = AddRetryInterval };
+        _addRetryTimer.Tick += OnAddRetryTick;
+        _addRetryTimer.Start();
+    }
+
+    private void OnAddRetryTick(object? sender, EventArgs e)
+    {
+        if (_disposed || AddIcon())
+        {
+            StopAddRetry();
+            return;
+        }
+        if (DateTime.UtcNow < _addRetryDeadline) return;
+        StopAddRetry();
+        _logger?.LogWarning("tray icon still could not be added after {Limit}s; giving up until Explorer restarts",
+            AddRetryLimit.TotalSeconds);
+    }
+
+    private void StopAddRetry()
+    {
+        if (_addRetryTimer is null) return;
+        _addRetryTimer.Stop();
+        _addRetryTimer.Tick -= OnAddRetryTick;
+        _addRetryTimer = null;
     }
 
     private void UpdateToolTip()
@@ -115,7 +162,7 @@ public sealed class TrayIconController : IDisposable
     {
         if (msg == _taskbarCreatedMessage)
         {
-            AddIcon();
+            if (AddIcon()) StopAddRetry();
             return IntPtr.Zero;
         }
         if (msg != CallbackMessage) return IntPtr.Zero;

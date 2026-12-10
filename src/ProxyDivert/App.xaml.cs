@@ -80,7 +80,8 @@ public partial class App : Application
         LocalizationManager.Apply(LocalizationManager.Parse(_services.Config.Language));
 
         _engine = new EngineController(_services);
-        _tray = new TrayIconController(_engine, ShowWindow, BeginExit);
+        _tray = new TrayIconController(_engine, ShowWindow, BeginExit,
+            _services.LoggerProvider.CreateLogger(nameof(TrayIconController)));
 
         // Started at logon with --minimized: no window, so none of WPF's visual side is built
         // until the user opens it from the tray.
