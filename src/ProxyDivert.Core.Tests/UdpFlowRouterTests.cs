@@ -93,7 +93,7 @@ public class UdpFlowRouterTests
         {
             Redirector = new FakeProcessRedirector();
             Forwarder = new UdpProxyForwarder(
-                Redirector, NullLogger<UdpProxyForwarder>.Instance, CancellationToken.None);
+                Redirector, _ => false, NullLogger<UdpProxyForwarder>.Instance, CancellationToken.None);
             Builder = new FakeOutboundSourceBuilder(OutboundKind.Socks5);
             Registry = new OutboundRegistry(new OutboundSourceFactory(new[] { Builder }));
             Slots = new Slot(new RoutingPolicyResolver(

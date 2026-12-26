@@ -162,6 +162,7 @@ internal sealed class UdpFlowRouter
             IProxySource source = _outbounds.GetOrCreate(decision.Outbound).Source;
             bool queued = _forwarder.Send(
                 decision.Outbound.Id, source,
+                datagram.ProcessId,
                 (ushort)datagram.OriginalSource.Port,
                 datagram.OriginalDestination,
                 datagram.Payload,

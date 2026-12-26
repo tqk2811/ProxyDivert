@@ -32,7 +32,7 @@ Bước 1 không dùng được trong mấy trường hợp, lúc đó phải ch
 
 - **UDP và QUIC** — không có ClientHello để đọc (QUIC bị bộ lọc chặn thì trình duyệt lùi về TCP).
 - **Giao thức server nói trước** (SMTP, FTP, SSH) — chờ 3 giây không thấy gì thì bỏ qua.
-- **[ECH](Glossary-vi.md#L518)** — SNI chỉ còn là tên bọc ngoài (`cloudflare-ech.com`), bị bỏ qua khi đã biết tên khác của IP. Bộ lọc bật *Gỡ ECH* (mặc định tắt) thì khoá ECH trong câu trả lời DNS bị làm vô dụng; chưa đo trên trình duyệt thật, và không tới được DoH riêng của trình duyệt, DNS qua TCP/53, DNS qua IPv6 khi chế độ IPv6 không phải `Redirect`, DNS thường đi trong đường ra proxy/VPN, hay máy chủ DNS trên loopback.
+- **[ECH](Glossary-vi.md#L518)** — SNI chỉ còn là tên bọc ngoài (`cloudflare-ech.com`), bị bỏ qua khi đã biết tên khác của IP. Bộ lọc bật *Gỡ ECH* thì trình duyệt gửi lại tên thật; cách chạy và giới hạn ở mục [Gỡ ECH](#gỡ-ech-cách-chạy-và-giới-hạn).
 
 ## Độ trễ với traffic không chuyển hướng
 
@@ -140,3 +140,29 @@ Các công tắc dành cho người dùng nằm ở [README-vi](../README-vi.md#
 
 Tên máy chủ của chính các outbound (proxy, VPN, SSH) luôn được phân giải bằng DNS thường, vì bản
 thân yêu cầu DoH cần chúng.
+
+## Gỡ ECH: cách chạy và giới hạn
+
+Trình duyệt chỉ dùng được [ECH](Glossary-vi.md#L518) khi lấy được khoá ECH từ bản ghi DNS HTTPS/SVCB. Bộ lọc tiến
+trình bật *Gỡ ECH* (mặc định tắt) thì ProxyDivert đổi số phiên bản của khoá đó trong câu trả lời DNS thành một số
+không tồn tại, độ dài gói giữ nguyên. Theo chuẩn, trình duyệt bỏ qua khoá lạ, kết nối không ECH và gửi
+[SNI](Glossary-vi.md#L13) là tên thật, nên luật theo tên miền khớp ngay từ kết nối đầu.
+
+| Câu trả lời DNS đi đường nào | Có gỡ được không |
+|---|---|
+| UDP/53 đi thẳng | Có |
+| UDP/53 đi trong đường ra proxy/VPN | Có, khi câu trả lời về từ cổng 53 |
+| ProxyDivert tự hỏi qua [DoH](Glossary-vi.md#L25) (DNS bảo mật) | Có |
+| DoH riêng của trình duyệt | **Không**, nội dung đã mã hoá; phải tắt "Sử dụng DNS bảo mật" trong trình duyệt |
+| DNS qua TCP/53 | **Không** |
+| UDP/53 qua IPv6 khi chế độ IPv6 không phải `Redirect` | **Không** |
+| Máy chủ DNS trên loopback (`127.0.0.1`, `::1`) | **Không** |
+
+Cần biết thêm khi bật:
+
+- **Nhà mạng thấy tên trang.** Nội dung vẫn được TLS mã hoá, chỉ tên trang không còn được ECH che.
+- **Ứng dụng khác cũng có thể mất ECH.** DNS do dịch vụ của Windows hỏi là dùng chung cho cả máy, không biết hỏi
+  cho ai, nên chỉ cần một bộ lọc đang chạy bật ô này là câu trả lời đó bị gỡ.
+- **Không có tác dụng ngay với khoá đã lưu.** Trình duyệt và Windows còn nhớ câu trả lời cũ tới hết hạn; khởi động
+  lại trình duyệt, vẫn còn thì chạy `ipconfig /flushdns`.
+- **Chưa đo trên trình duyệt thật.** Việc trình duyệt bỏ qua khoá lạ dựa theo chuẩn và mã nguồn thư viện TLS.

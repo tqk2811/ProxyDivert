@@ -32,7 +32,7 @@ Step 1 is unavailable in a few cases, and step 2's guess is what remains:
 
 - **UDP and QUIC** — there is no ClientHello to read (with QUIC blocked by the filter, the browser falls back to TCP).
 - **Server-speaks-first protocols** (SMTP, FTP, SSH) — the peek gives up after 3 seconds.
-- **ECH** — the SNI is only the outer name (`cloudflare-ech.com`), ignored when another name is known for the IP. A filter with *Remove ECH* on (off by default) makes the ECH key in DNS answers unusable; not yet measured against a real browser, and it cannot reach the browser's own DoH, DNS over TCP/53, IPv6 DNS when the IPv6 mode is not `Redirect`, plain DNS carried inside a proxy/VPN outbound, or a DNS server on loopback.
+- **ECH** — the SNI is only the outer name (`cloudflare-ech.com`), ignored when another name is known for the IP. A filter with *Remove ECH* on makes the browser send the real name again; how it works and its limits are under [Remove ECH](#remove-ech-how-it-works-and-its-limits).
 
 ## Latency for traffic that is not redirected
 
@@ -145,3 +145,30 @@ User-facing switches are in the [README](../README.md#L295).
 
 The names of the outbounds' own servers (proxy, VPN and SSH endpoints) are always resolved with
 normal DNS, since the DoH request itself needs them.
+
+## Remove ECH: how it works and its limits
+
+A browser can use ECH only after reading an ECH key from a DNS HTTPS/SVCB record. When a process filter has
+*Remove ECH* on (off by default), ProxyDivert overwrites the version number of that key in the DNS answer with one
+that does not exist, keeping the packet length. The standard has browsers skip a key they do not know, so they
+connect without ECH and send the real name as SNI, and domain rules match from the first connection.
+
+| How the DNS answer travels | ECH removed? |
+|---|---|
+| UDP/53, direct | Yes |
+| UDP/53 inside a proxy/VPN outbound | Yes, when the answer comes from port 53 |
+| Resolved by ProxyDivert over DoH (secure DNS) | Yes |
+| The browser's own DoH | **No**, it is encrypted; turn off "Use secure DNS" in the browser |
+| DNS over TCP/53 | **No** |
+| UDP/53 over IPv6 when the IPv6 mode is not `Redirect` | **No** |
+| A DNS server on loopback (`127.0.0.1`, `::1`) | **No** |
+
+Also worth knowing before turning it on:
+
+- **The network operator sees the site name.** The content is still encrypted by TLS; only the name loses ECH's cover.
+- **Other applications may lose ECH too.** The Windows DNS service asks on behalf of the whole machine without saying
+  for whom, so one active filter with the option on is enough for those answers.
+- **Keys already cached keep working until they expire.** Restart the browser, and if that is not enough run
+  `ipconfig /flushdns`.
+- **Not yet measured against a real browser.** That it skips an unknown key follows from the standard and from the
+  source of the TLS library.

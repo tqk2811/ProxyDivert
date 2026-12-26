@@ -7,6 +7,7 @@ using TqkLibrary.Proxy.Interfaces;
 using Microsoft.Extensions.Logging;
 using TqkLibrary.WinDivert.Redirect;
 using TqkLibrary.WinDivert.Redirect.Interfaces;
+using TqkLibrary.WinDivert.SecureDns;
 
 namespace ProxyDivert.Core.Engine;
 
@@ -33,7 +34,10 @@ public sealed class UdpProxyForwarder : IAsyncDisposable
     // dropped, which UDP callers tolerate — where running out of sockets costs the whole engine.
     private const int MaxTunnelsPerOutbound = 512;
 
+    private const int DnsPort = 53;
+
     private readonly IProcessRedirector _redirector;
+    private readonly EchStripPredicate _shouldStripEch;
     private readonly ILogger<UdpProxyForwarder> _logger;
     private readonly CancellationTokenSource _cts;
     private readonly Timer _reaper;
@@ -43,9 +47,12 @@ public sealed class UdpProxyForwarder : IAsyncDisposable
     private readonly ConcurrentDictionary<TunnelKey, Lazy<PortTunnel>> _tunnels = new ConcurrentDictionary<TunnelKey, Lazy<PortTunnel>>();
     private volatile bool _disposed;
 
-    public UdpProxyForwarder(IProcessRedirector redirector, ILogger<UdpProxyForwarder> logger, CancellationToken cancellationToken)
+    public UdpProxyForwarder(
+        IProcessRedirector redirector, EchStripPredicate shouldStripEch,
+        ILogger<UdpProxyForwarder> logger, CancellationToken cancellationToken)
     {
         _redirector = redirector ?? throw new ArgumentNullException(nameof(redirector));
+        _shouldStripEch = shouldStripEch ?? throw new ArgumentNullException(nameof(shouldStripEch));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         // Re-armed at the end of each pass rather than periodic: disposing a tunnel waits on its
@@ -56,7 +63,7 @@ public sealed class UdpProxyForwarder : IAsyncDisposable
     // Queues one datagram for delivery through `source`. Returns false when the tunnel is not
     // ready yet — the datagram is dropped, which UDP callers already tolerate and which is far
     // better than falling back to a direct send that would expose the real IP.
-    public bool Send(Guid outboundId, IProxySource source, ushort clientPort, IPEndPoint destination, byte[] payload, bool isIpv6)
+    public bool Send(Guid outboundId, IProxySource source, uint processId, ushort clientPort, IPEndPoint destination, byte[] payload, bool isIpv6)
     {
         if (_disposed) return false;
 
@@ -71,6 +78,7 @@ public sealed class UdpProxyForwarder : IAsyncDisposable
 
         PortTunnel tunnel = entry.Value;
         tunnel.Touch();
+        tunnel.ProcessId = processId;
         return tunnel.Send(destination, payload);
     }
 
@@ -163,8 +171,29 @@ public sealed class UdpProxyForwarder : IAsyncDisposable
         try { await tunnel.Value.DisposeAsync().ConfigureAwait(false); } catch { }
     }
 
-    private async Task OnReplyAsync(ushort clientPort, IPEndPoint from, byte[] payload, bool isIpv6)
+    // A DNS answer that came through a tunnel is injected as the relay's own packet, so the pipeline
+    // stage that strips ECH from answers on the wire never sees it; it is done here instead.
+    private void StripEch(uint processId, ushort clientPort, IPEndPoint from, byte[] payload)
     {
+        if (from.Port != DnsPort) return;
+        try
+        {
+            if (!_shouldStripEch(processId)) return;
+            int changed = EchConfigNeutralizer.Neutralize(payload, 0, payload.Length);
+            if (changed > 0)
+                _logger.LogDebug("made {Count} ECH config(s) unusable in the tunnelled DNS answer for :{ClientPort} (pid={Pid})",
+                    changed, clientPort, processId);
+        }
+        catch (Exception ex)
+        {
+            // The answer goes on as it came.
+            _logger.LogDebug(ex, "ECH strip failed");
+        }
+    }
+
+    private async Task OnReplyAsync(uint processId, ushort clientPort, IPEndPoint from, byte[] payload, bool isIpv6)
+    {
+        StripEch(processId, clientPort, from, payload);
         try
         {
             await _redirector.InjectUdpReplyToProcessAsync(clientPort, payload, isIpv6).ConfigureAwait(false);
@@ -222,6 +251,7 @@ public sealed class UdpProxyForwarder : IAsyncDisposable
         private int _disposing;
         private Task? _receiveLoop;
         private long _lastUsedTicks;
+        private uint _processId;
 
         public PortTunnel(UdpProxyForwarder owner, IProxySource source, TunnelKey key)
         {
@@ -231,6 +261,16 @@ public sealed class UdpProxyForwarder : IAsyncDisposable
             _lastUsedTicks = Environment.TickCount64;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(owner._cts.Token);
             _ready = Task.Run(() => AssociateAsync(_cts.Token));
+        }
+
+        /// <summary>
+        /// The process that sent the latest datagram. Not part of the key: a port the system hands
+        /// to another process within the idle window keeps its tunnel and changes owner.
+        /// </summary>
+        public uint ProcessId
+        {
+            get => Volatile.Read(ref _processId);
+            set => Volatile.Write(ref _processId, value);
         }
 
         /// <summary>When a datagram last went either way through this tunnel.</summary>
@@ -341,7 +381,7 @@ public sealed class UdpProxyForwarder : IAsyncDisposable
                 }
 
                 Touch();
-                await _owner.OnReplyAsync(_key.ClientPort, datagram.Source, datagram.Payload, _key.IsIpv6).ConfigureAwait(false);
+                await _owner.OnReplyAsync(ProcessId, _key.ClientPort, datagram.Source, datagram.Payload, _key.IsIpv6).ConfigureAwait(false);
             }
         }
 

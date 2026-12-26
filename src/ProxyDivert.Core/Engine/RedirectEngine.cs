@@ -264,7 +264,7 @@ public sealed class RedirectEngine : IDisposable
         var pids = new TrackedPidQueue(redirector, _loggerFactory.CreateLogger<TrackedPidQueue>());
         var hostNames = new ConnectionHostNameResolver(_hostNameInspector, redirector.ReverseDns);
         var udpForwarder = new UdpProxyForwarder(
-            redirector, _loggerFactory.CreateLogger<UdpProxyForwarder>(), cts.Token);
+            redirector, ShouldStripEch, _loggerFactory.CreateLogger<UdpProxyForwarder>(), cts.Token);
 
         var tcp = new TcpConnectionRouter(
             resolvers, hostNames, Connections, _liveConnections, _outbounds, _ipv6Capability,
