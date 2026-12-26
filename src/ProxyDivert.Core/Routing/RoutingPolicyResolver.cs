@@ -34,12 +34,15 @@ public sealed class RoutingPolicyResolver
     // domain rules, in the order the user put them (see BuildSystemDnsPolicies).
     private readonly IReadOnlyList<CompiledPolicy> _systemDnsPolicies;
 
+    // What a process nobody tracks gets for ECH: see ShouldStripEch.
+    private readonly bool _anyFilterStripsEch;
+
     // Names whose lookup is never taken over: see IsDnsPassThrough.
     private readonly HashSet<string> _dnsPassThroughHosts;
 
     /// <param name="processRules">
-    /// The filters, in the user's order. Only machine-side secure DNS reads them; without them no
-    /// query from an untracked process is ever taken over.
+    /// The filters, in the user's order. Read by machine-side secure DNS and by ECH removal; without
+    /// them no query from an untracked process is ever taken over or rewritten.
     /// </param>
     /// <param name="dohEndpoint">
     /// The DNS over HTTPS server the taken-over queries go to. Its host name joins the names that
@@ -82,6 +85,9 @@ public sealed class RoutingPolicyResolver
         });
 
         _systemDnsPolicies = BuildSystemDnsPolicies(ruleSet, processRules);
+        // A filter with no policy does not run (see ProcessRuleMatcher), so it asks for nothing.
+        _anyFilterStripsEch = processRules?.Any(
+            r => r is { IsEnabled: true, StripEch: true, PolicyIds.Count: > 0 }) ?? false;
         _dnsPassThroughHosts = BuildDnsPassThroughHosts(_outbounds.Values, dohEndpoint);
         // Every policy's own DoH server too: its name has to resolve before any query can go to it.
         // Only a policy that uses secure DNS has a use for the server; the others keep their name
@@ -189,6 +195,18 @@ public sealed class RoutingPolicyResolver
     /// </summary>
     public bool IsQuicBlocked(uint processId, int port)
         => port == 443 && _policiesByProcessId.IsQuicBlocked(processId);
+
+    /// <summary>
+    /// Whether a DNS answer on its way to this process loses its ECH key. A tracked process gets
+    /// its own filter's setting. For no pid, or a pid no filter caught, it is yes as soon as any
+    /// filter that runs asks for it: the Windows DNS client service asks on behalf of everyone, so
+    /// its answers may well end up with a caught process. The price is that other applications
+    /// resolving through that service lose ECH as well.
+    /// </summary>
+    public bool ShouldStripEch(uint? processId)
+        => processId is uint pid && IsTracked(pid)
+            ? _policiesByProcessId.IsEchStripped(pid)
+            : _anyFilterStripsEch;
 
     // UDP that is not DNS. The filter's QUIC block comes first: a datagram has no name, so a rule
     // cannot be relied on to claim it (with ECH or an unseen DNS answer it would leave direct while

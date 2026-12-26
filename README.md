@@ -128,7 +128,7 @@ Every piece of text is translated, the values inside the drop-downs included: a 
 Domain rules need a name, which a packet does not carry: the tool reads the
 SNI or `Host` header from the start of the connection, and falls back to a
 table learned from DNS answers. UDP/QUIC, server-speaks-first protocols and
-ECH leave no name to read. Details in
+ECH leave no name to read (a filter's *Remove ECH* option turns ECH off). Details in
 [docs/Architecture.md](docs/Architecture.md#L16).
 
 ## Latency for traffic that is not redirected

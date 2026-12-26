@@ -267,6 +267,53 @@ public class RoutingPolicyResolverTests
             resolver.ResolveUdp(Target("www.google.com", port: 443, isUdp: true)).Outbound.Kind);
     }
 
+    private static RoutingPolicyResolver EchResolver(bool trackedStrips, params ProcessRule[] filters)
+    {
+        RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*"));
+        var processes = new ProcessPolicyMap();
+        processes.Set(Pid, new[] { policy.Id });
+        processes.SetEchStripped(Pid, trackedStrips);
+        return new RoutingPolicyResolver(
+            CompiledRuleSet.Compile(new[] { policy }), new[] { Socks5() }, processes, processRules: filters);
+    }
+
+    private static ProcessRule Filter(bool stripEch, bool enabled = true, bool withPolicy = true)
+        => new ProcessRule
+        {
+            Id = Guid.NewGuid(),
+            StripEch = stripEch,
+            IsEnabled = enabled,
+            PolicyIds = withPolicy ? new List<Guid> { Guid.NewGuid() } : new List<Guid>(),
+        };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_tracked_process_gets_its_own_filters_ech_setting(bool strips)
+    {
+        // Another filter saying the opposite changes nothing for a process that is tracked.
+        var resolver = EchResolver(strips, Filter(stripEch: !strips));
+
+        Assert.Equal(strips, resolver.ShouldStripEch(Pid));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(999u)]
+    public void An_unknown_or_untracked_process_loses_ech_when_any_running_filter_asks(uint? pid)
+    {
+        Assert.True(EchResolver(false, Filter(stripEch: false), Filter(stripEch: true)).ShouldStripEch(pid));
+        Assert.False(EchResolver(false, Filter(stripEch: false)).ShouldStripEch(pid));
+        Assert.False(EchResolver(false).ShouldStripEch(pid));
+    }
+
+    [Fact]
+    public void A_filter_that_does_not_run_asks_for_no_ech_removal()
+    {
+        Assert.False(EchResolver(false, Filter(stripEch: true, enabled: false)).ShouldStripEch(null));
+        Assert.False(EchResolver(false, Filter(stripEch: true, withPolicy: false)).ShouldStripEch(null));
+    }
+
     // A rule that sends a destination to Block sends its UDP there too, whatever the UDP mode.
     [Fact]
     public void Udp_to_a_blocked_destination_is_blocked()
@@ -369,6 +416,8 @@ public class RoutingPolicyResolverTests
         public int Reads { get; private set; }
 
         public bool IsQuicBlocked(uint processId) => false;
+
+        public bool IsEchStripped(uint processId) => false;
 
         public bool TryGetPolicyIds(uint processId, out IReadOnlyList<Guid> policyIds)
         {

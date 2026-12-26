@@ -121,7 +121,7 @@ tên riêng chứ không phải từ để dịch.
 
 Luật theo domain cần một cái tên mà gói tin không mang sẵn: tool đọc SNI
 hoặc header `Host` ở đầu kết nối, không được thì dùng bảng học từ các gói trả lời DNS. UDP/QUIC,
-giao thức server nói trước và ECH không để lại tên nào để đọc. Chi tiết ở
+giao thức server nói trước và ECH không để lại tên nào để đọc (bộ lọc có tuỳ chọn *Gỡ ECH* để tắt ECH). Chi tiết ở
 [docs/Architecture-vi.md](docs/Architecture-vi.md#L16).
 
 ## Độ trễ với traffic không chuyển hướng

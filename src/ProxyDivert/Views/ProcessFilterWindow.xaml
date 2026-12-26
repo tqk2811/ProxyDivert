@@ -370,6 +370,11 @@
                                   ToolTip="{DynamicResource Str.Process.BlockQuicTip}"
                                   IsChecked="{Binding BlockQuic}"/>
 
+                        <CheckBox DockPanel.Dock="Top" Margin="0,6,0,0"
+                                  Content="{DynamicResource Str.Process.StripEch}"
+                                  ToolTip="{DynamicResource Str.Process.StripEchTip}"
+                                  IsChecked="{Binding StripEch}"/>
+
                         <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Subtle}"
                                    Margin="0,6,0,0" TextWrapping="Wrap"
                                    Text="{DynamicResource Str.Process.PolicyOrderHint}"/>

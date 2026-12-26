@@ -267,6 +267,51 @@ public class ProcessRuleTrackerTests
         Assert.False(fixture.Tracker.IsQuicBlocked(201));
     }
 
+    [Fact]
+    public void Children_inherit_remove_ech_and_follow_an_edit_that_flips_only_it()
+    {
+        using var fixture = new Fixture();
+        fixture.Machine
+            .Start(100, "chrome.exe")
+            .Start(101, "helper.exe", parentPid: 100)
+            .Start(102, "crashpad.exe", parentPid: 101);
+        fixture.Inventory.Refresh();
+
+        ProcessRule rule = Rule("chrome.exe", ProxyPolicy);
+        rule.StripEch = true;
+        fixture.Tracker.Start(new[] { rule });
+
+        uint[] pids = { 100, 101, 102 };
+        Assert.All(pids, pid => Assert.True(fixture.Tracker.IsEchStripped(pid)));
+
+        foreach (bool strip in new[] { false, true })
+        {
+            ProcessRule edited = Rule("chrome.exe", ProxyPolicy);
+            edited.StripEch = strip;
+            fixture.Tracker.ApplyRules(new[] { edited });
+
+            Assert.All(pids, pid => Assert.Equal(strip, fixture.Tracker.IsEchStripped(pid)));
+        }
+
+        Assert.False(fixture.Tracker.IsEchStripped(999));
+    }
+
+    [Fact]
+    public void A_process_named_directly_keeps_ech_unless_told_otherwise()
+    {
+        using var fixture = new Fixture();
+        fixture.Machine.Start(100, "a.exe").Start(200, "b.exe").Start(201, "c.exe", parentPid: 200);
+        fixture.Inventory.Refresh();
+        fixture.Tracker.Start(Array.Empty<ProcessRule>());
+
+        fixture.Tracker.AttachProcessId(100, ProxyPolicy);
+        fixture.Tracker.AttachProcessId(200, ProxyPolicy, stripEch: true);
+
+        Assert.False(fixture.Tracker.IsEchStripped(100));
+        Assert.True(fixture.Tracker.IsEchStripped(200));
+        Assert.True(fixture.Tracker.IsEchStripped(201));
+    }
+
     // Windows never clears a parent id, so a long-lived process can name a pid that has since gone
     // to something unrelated — and adopting on that would redirect a stranger.
     [Fact]

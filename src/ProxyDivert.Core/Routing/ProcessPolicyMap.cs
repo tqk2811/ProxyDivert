@@ -59,6 +59,13 @@ public sealed class ProcessPolicyMap : IProcessPolicySource
 
     public void SetQuicBlocked(uint processId, bool blocked) => _quicBlocked[processId] = blocked;
 
+    private readonly ConcurrentDictionary<uint, bool> _echStripped = new ConcurrentDictionary<uint, bool>();
+
+    public bool IsEchStripped(uint processId)
+        => _echStripped.TryGetValue(processId, out bool stripped) && stripped;
+
+    public void SetEchStripped(uint processId, bool stripped) => _echStripped[processId] = stripped;
+
     /// <summary>Replaces this process's list. Never edits the one a connection may be reading.</summary>
     public void Set(uint processId, IReadOnlyList<Guid> policyIds)
         => _byProcessId[processId] = policyIds ?? Array.Empty<Guid>();
@@ -67,11 +74,13 @@ public sealed class ProcessPolicyMap : IProcessPolicySource
     {
         _byProcessId.TryRemove(processId, out _);
         _quicBlocked.TryRemove(processId, out _);
+        _echStripped.TryRemove(processId, out _);
     }
 
     public void Clear()
     {
         _byProcessId.Clear();
         _quicBlocked.Clear();
+        _echStripped.Clear();
     }
 }

@@ -100,6 +100,10 @@ public sealed class ProcessRuleTracker : IProcessPolicySource, IDisposable
     public bool IsQuicBlocked(uint processId)
         => _tracked.TryGetValue(processId, out TrackedProcess? tracked) && tracked.BlockQuic;
 
+    /// <summary>Whether the process's DNS answers lose their ECH key, read from the live entry.</summary>
+    public bool IsEchStripped(uint processId)
+        => _tracked.TryGetValue(processId, out TrackedProcess? tracked) && tracked.StripEch;
+
     /// <summary>
     /// Starts matching. Every process already in the table is considered first, and only then are
     /// the table's events subscribed to.
@@ -226,7 +230,8 @@ public sealed class ProcessRuleTracker : IProcessPolicySource, IDisposable
     // Puts one specific process under redirection without a filter describing it. This is what the
     // command line's --pid and --launch use, and it is the only safe way to redirect "this Chrome"
     // rather than every chrome.exe on the machine, the user's own browser included.
-    public TrackedProcess? AttachProcessId(uint processId, Guid policyId, bool includeChildren = true, bool blockQuic = true)
+    public TrackedProcess? AttachProcessId(
+        uint processId, Guid policyId, bool includeChildren = true, bool blockQuic = true, bool stripEch = false)
     {
         if (processId == 0) return null;
         if (_tracked.TryGetValue(processId, out TrackedProcess? existing)) return existing;
@@ -253,7 +258,8 @@ public sealed class ProcessRuleTracker : IProcessPolicySource, IDisposable
             isExplicit: true,
             includeChildren: includeChildren,
             commandLine: info?.CommandLine,
-            blockQuic: blockQuic);
+            blockQuic: blockQuic,
+            stripEch: stripEch);
 
         if (!_tracked.TryAdd(processId, tracked))
         {
@@ -290,7 +296,8 @@ public sealed class ProcessRuleTracker : IProcessPolicySource, IDisposable
             // a launcher's browser was redirected and the browser's tabs were not.
             includeChildren: parent.IncludeChildren,
             commandLine: info?.CommandLine,
-            blockQuic: parent.BlockQuic);
+            blockQuic: parent.BlockQuic,
+            stripEch: parent.StripEch);
 
         if (!_tracked.TryAdd(childPid, child)) return;
         _logger.LogInformation(
@@ -491,9 +498,9 @@ public sealed class ProcessRuleTracker : IProcessPolicySource, IDisposable
                     Detach(kv.Key, "parent no longer tracked");
                     continue;
                 }
-                if (parent.BlockQuic == child.BlockQuic && parent.PolicyIds.SequenceEqual(child.PolicyIds)) continue;
+                if (child.HasInheritedSettingsOf(parent)) continue;
 
-                moved |= _tracked.TryUpdate(kv.Key, child.WithInherited(parent.PolicyIds, parent.BlockQuic), child);
+                moved |= _tracked.TryUpdate(kv.Key, child.WithInheritedFrom(parent), child);
             }
             if (!moved) return;
         }

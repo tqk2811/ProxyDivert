@@ -86,6 +86,17 @@ public sealed partial class ProcessFilterRowViewModel : ObservableObject
         }
     }
 
+    public bool StripEch
+    {
+        get => Model.StripEch;
+        set
+        {
+            if (value == Model.StripEch) return;
+            Model.StripEch = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>The condition tree, shown in the cell as the sentence it reads as.</summary>
     public ProcessCondition? Condition => Model.Condition;
 

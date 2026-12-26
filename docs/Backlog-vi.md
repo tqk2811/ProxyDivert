@@ -12,6 +12,27 @@ Các mục mang mã A/B/C/D/E (ở cuối file) đến từ đợt rà soát to�
 - **Cách sửa:** khi có row giữ state riêng thì đổi sang đối chiếu theo Id (giữ row cũ, chỉ thêm/bớt).
 - **Ngày ghi:** 2026-09-08 (thu hẹp 2026-11-08).
 
+### [Vừa] Đo phản ứng của Chrome thật với *Chặn QUIC* và *Gỡ ECH*
+
+- **Vấn đề:** hai tuỳ chọn mới chỉ có unit test. Chưa biết Windows có chuyển ICMP Port Unreachable bơm vào tới socket của Chrome không, Chrome có lùi về TCP ngay không (thả im lặng thì mất 3–10 giây), và Chrome có nối không ECH khi khoá mang số phiên bản lạ không.
+- **Vị trí:** `NatRedirectMiddleware.RejectTowardsProcess`, `EchConfigNeutralizer` trong submodule WinDivert.
+- **Cách kiểm:** log `rejected, the process filter blocks QUIC` rồi so giờ với dòng `tcp pid=… up via …` của cùng trang; cảnh báo `the driver did not accept the ICMP answer` nghĩa là Windows từ chối gói ICMP.
+- **Ngày ghi:** 2026-12-26.
+
+### [Thấp] *Gỡ ECH* không tới được DNS thường đi trong đường ra proxy/VPN
+
+- **Vấn đề:** UDP/53 của tiến trình được chuyển hướng qua đường ra chở được UDP thì câu trả lời về qua relay, không qua `DnsEchStripMiddleware`, nên ô tick không có tác dụng mà không báo gì.
+- **Vị trí:** `src/ProxyDivert.Core/Engine/UdpProxyForwarder.cs` (`OnReplyAsync`).
+- **Cách sửa:** cổng đích gốc là 53 và `ShouldStripEch(pid)` thì gọi `EchConfigNeutralizer.Neutralize` lên payload trước khi bơm về tiến trình.
+- **Ngày ghi:** 2026-12-26.
+
+### [Thấp] Đua giữa lưu cấu hình và gắn tiến trình con giữ lại cài đặt cũ
+
+- **Vấn đề:** `AttachChild` đọc tiến trình cha, `ApplyRules` + `FollowParents` chạy xong, rồi `TryAdd` mới thêm con với `PolicyIds`/`BlockQuic`/`StripEch` cũ; sai tới lần lưu kế tiếp. `TryAttach` cũng có khe tương tự.
+- **Vị trí:** `src/ProxyDivert.Core/Processes/ProcessRuleTracker.cs`.
+- **Cách sửa:** đọc lại cha (hoặc luật) sau `TryAdd`, khác thì cập nhật.
+- **Ngày ghi:** 2026-12-26.
+
 ### [Thấp] API cục bộ: trả 500 khi engine áp cấu hình lỗi dù thay đổi đã lưu
 
 - **Vấn đề:** `EditAsync` thay danh sách trong `AppServices.Config` và ghi file trước khi chờ `Session.ApplyAsync`. Nếu bước áp vào engine ném lỗi, request trả 500 nhưng thay đổi đã nằm trong file và trên cửa sổ. Tool gọi lại thì tạo trùng (POST không kèm id).

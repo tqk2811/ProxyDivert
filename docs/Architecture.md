@@ -32,7 +32,7 @@ Step 1 is unavailable in a few cases, and step 2's guess is what remains:
 
 - **UDP and QUIC** — there is no ClientHello to read (with QUIC blocked by the filter, the browser falls back to TCP).
 - **Server-speaks-first protocols** (SMTP, FTP, SSH) — the peek gives up after 3 seconds.
-- **ECH** — the SNI is only the outer name (`cloudflare-ech.com`), ignored when another name is known for the IP.
+- **ECH** — the SNI is only the outer name (`cloudflare-ech.com`), ignored when another name is known for the IP. A filter with *Remove ECH* on (off by default) makes the ECH key in DNS answers unusable; not yet measured against a real browser, and it cannot reach the browser's own DoH, DNS over TCP/53, IPv6 DNS when the IPv6 mode is not `Redirect`, plain DNS carried inside a proxy/VPN outbound, or a DNS server on loopback.
 
 ## Latency for traffic that is not redirected
 

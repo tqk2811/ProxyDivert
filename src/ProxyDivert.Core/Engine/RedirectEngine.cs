@@ -245,6 +245,9 @@ public sealed class RedirectEngine : IDisposable
             UdpDatagramHandler = HandleUdpDatagram,
             ShouldRedirectUdp = ShouldRedirectUdpFlow,
             ShouldRejectUdp = ShouldRejectUdpDatagram,
+            // Always set for the same reason as the decider below: a save that ticks the box on a
+            // filter has to take effect without a restart.
+            StripEch = ShouldStripEch,
             // Always set, whether or not a policy asks for secure DNS today: the options are fixed
             // for the life of the redirector, and a save that ticks the box on a policy has to take
             // effect without a restart. With nothing ticked every query is answered "pass" in a
@@ -566,6 +569,9 @@ public sealed class RedirectEngine : IDisposable
 
     private bool ShouldRejectUdpDatagram(uint processId, IPAddress destination, ushort destinationPort, bool isIpv6)
         => _run?.Udp.ShouldReject(processId, destination, destinationPort, isIpv6) ?? false;
+
+    // With the run gone there is no filter asking, and the answer goes on as it came.
+    private bool ShouldStripEch(uint? processId) => _run?.Resolver.ShouldStripEch(processId) ?? false;
 
     // Dropped rather than passed on: the run that would have tunnelled it is gone, and sending it
     // out from here would carry the machine's real address.

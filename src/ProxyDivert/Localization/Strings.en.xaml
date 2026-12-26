@@ -52,6 +52,8 @@
     <sys:String x:Key="Str.Process.IncludeChildren">Children</sys:String>
     <sys:String x:Key="Str.Process.BlockQuic">Block QUIC (UDP/443)</sys:String>
     <sys:String x:Key="Str.Process.BlockQuicTip">Refuses the UDP/443 of these processes, whatever the site. The browser falls back to TCP, where the site name can be read and the rules apply.</sys:String>
+    <sys:String x:Key="Str.Process.StripEch">Remove ECH</sys:String>
+    <sys:String x:Key="Str.Process.StripEchTip">Lets host rules see the real site name; the network operator can then see it too. No effect while the browser uses its own secure DNS (DoH), so turn that off in the browser. DNS asked through Windows is shared, so other apps lose ECH as well.</sys:String>
     <sys:String x:Key="Str.Process.MatchedFilter">Process rule</sys:String>
     <sys:String x:Key="Str.Process.Policy">Policy</sys:String>
     <sys:String x:Key="Str.Process.Policies">Policies</sys:String>

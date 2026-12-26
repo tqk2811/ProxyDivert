@@ -52,6 +52,8 @@
     <sys:String x:Key="Str.Process.IncludeChildren">Cả tiến trình con</sys:String>
     <sys:String x:Key="Str.Process.BlockQuic">Chặn QUIC (UDP/443)</sys:String>
     <sys:String x:Key="Str.Process.BlockQuicTip">Từ chối UDP/443 của các tiến trình này, bất kể trang nào. Trình duyệt lùi về TCP, nơi đọc được tên trang và luật mới áp được.</sys:String>
+    <sys:String x:Key="Str.Process.StripEch">Gỡ ECH</sys:String>
+    <sys:String x:Key="Str.Process.StripEchTip">Để luật theo tên miền thấy được tên trang thật; khi đó nhà mạng cũng thấy. Không có tác dụng khi trình duyệt dùng DNS bảo mật riêng (DoH), hãy tắt nó trong trình duyệt. DNS hỏi qua Windows là dùng chung nên các ứng dụng khác cũng mất ECH.</sys:String>
     <sys:String x:Key="Str.Process.MatchedFilter">Luật tiến trình</sys:String>
     <sys:String x:Key="Str.Process.Policy">Bộ luật</sys:String>
     <sys:String x:Key="Str.Process.Policies">Các bộ luật</sys:String>

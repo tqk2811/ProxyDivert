@@ -28,4 +28,10 @@ public interface IProcessPolicySource
     /// nothing claims.
     /// </summary>
     bool IsQuicBlocked(uint processId);
+
+    /// <summary>
+    /// Whether the filter that claims this process removes ECH from its DNS answers. False for a
+    /// process nothing claims; see <see cref="RoutingPolicyResolver.ShouldStripEch"/> for those.
+    /// </summary>
+    bool IsEchStripped(uint processId);
 }

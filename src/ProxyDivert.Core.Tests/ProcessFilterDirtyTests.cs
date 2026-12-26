@@ -74,6 +74,31 @@ public class ProcessFilterDirtyTests
     }
 
     [Fact]
+    public void Removing_ech_is_an_edit()
+    {
+        ProcessFilterViewModel model = Open();
+        model.StripEch = !model.StripEch;
+
+        Assert.True(model.IsDirty);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Remove_ech_is_loaded_and_written_back(bool strip)
+    {
+        var rule = new ProcessRule { Id = Guid.NewGuid(), Name = "test", StripEch = strip };
+        var model = new ProcessFilterViewModel(rule, All);
+        Assert.Equal(strip, model.StripEch);
+
+        model.StripEch = !strip;
+        model.ApplyTo(rule);
+
+        Assert.Equal(!strip, rule.StripEch);
+        Assert.Equal(!strip, new ProcessFilterRowViewModel(rule).StripEch);
+    }
+
+    [Fact]
     public void Ticking_a_policy_is_an_edit()
     {
         ProcessFilterViewModel model = Open();

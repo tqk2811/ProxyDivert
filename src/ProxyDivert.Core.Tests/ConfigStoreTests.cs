@@ -139,6 +139,27 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Remove_ech_is_off_by_default_and_round_trips_on_the_filter()
+    {
+        var store = new ConfigStore(ConfigPath);
+        AppConfig config = AppConfig.CreateDefault();
+        config.ProcessRules.Add(new ProcessRule { Id = Guid.NewGuid(), Name = "plain" });
+        config.ProcessRules.Add(new ProcessRule { Id = Guid.NewGuid(), Name = "stripped", StripEch = true });
+        store.Save(config);
+
+        Assert.Equal(new[] { false, true }, new ConfigStore(ConfigPath).Load().ProcessRules.Select(r => r.StripEch));
+
+        // A file written before the setting existed.
+        string json = File.ReadAllText(ConfigPath)
+            .Replace("\"StripEch\": false,", string.Empty, StringComparison.Ordinal)
+            .Replace("\"StripEch\": true,", string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("StripEch", json, StringComparison.Ordinal);
+        File.WriteAllText(ConfigPath, json);
+
+        Assert.All(new ConfigStore(ConfigPath).Load().ProcessRules, r => Assert.False(r.StripEch));
+    }
+
+    [Fact]
     public void Password_is_stored_in_clear_text_and_comes_back_as_written()
     {
         var store = new ConfigStore(ConfigPath);

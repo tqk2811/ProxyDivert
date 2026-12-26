@@ -121,6 +121,8 @@
                                                 Binding="{Binding IncludeChildren, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
                         <DataGridCheckBoxColumn Header="{b:LocalizedBinding Str.Process.BlockQuic}" b:ColumnLayoutBehavior.ColumnKey="blockQuic"
                                                 Binding="{Binding BlockQuic, UpdateSourceTrigger=PropertyChanged}" Width="170"/>
+                        <DataGridCheckBoxColumn Header="{b:LocalizedBinding Str.Process.StripEch}" b:ColumnLayoutBehavior.ColumnKey="stripEch"
+                                                Binding="{Binding StripEch, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
                         <!-- The policies this filter applies, in the order their rules are tried.
                              Read-only here and arranged in the editor: the order is the meaning,
                              and a drop-down cannot say it. -->

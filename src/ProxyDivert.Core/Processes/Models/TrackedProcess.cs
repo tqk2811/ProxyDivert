@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ProxyDivert.Core.Routing.Models;
 
 namespace ProxyDivert.Core.Processes.Models;
@@ -39,12 +40,13 @@ public sealed class TrackedProcess
 
     private readonly bool _includeChildrenOverride;
     private readonly bool _blockQuicOverride;
+    private readonly bool _stripEchOverride;
 
     public TrackedProcess(
         uint processId, string name, string? executablePath, ProcessRule? matchedRule,
         IReadOnlyList<Guid> policyIds,
         uint parentProcessId = 0, bool isExplicit = false, bool includeChildren = false,
-        string? commandLine = null, bool blockQuic = true)
+        string? commandLine = null, bool blockQuic = true, bool stripEch = false)
     {
         ProcessId = processId;
         Name = name;
@@ -56,10 +58,12 @@ public sealed class TrackedProcess
         IsExplicit = isExplicit;
         _includeChildrenOverride = includeChildren;
         _blockQuicOverride = blockQuic;
+        _stripEchOverride = stripEch;
     }
 
-    // The copy behind WithRule/WithInherited: same process, same moment of attachment, new routing.
-    private TrackedProcess(TrackedProcess source, ProcessRule? matchedRule, IReadOnlyList<Guid> policyIds, bool blockQuic)
+    // The copy behind WithRule/WithInheritedFrom: same process, same moment of attachment, new routing.
+    private TrackedProcess(
+        TrackedProcess source, ProcessRule? matchedRule, IReadOnlyList<Guid> policyIds, bool blockQuic, bool stripEch)
     {
         ProcessId = source.ProcessId;
         Name = source.Name;
@@ -72,6 +76,7 @@ public sealed class TrackedProcess
         AttachedUtc = source.AttachedUtc;
         _includeChildrenOverride = source._includeChildrenOverride;
         _blockQuicOverride = blockQuic;
+        _stripEchOverride = stripEch;
     }
 
     /// <summary>
@@ -82,12 +87,23 @@ public sealed class TrackedProcess
     public TrackedProcess WithRule(ProcessRule rule)
     {
         if (rule is null) throw new ArgumentNullException(nameof(rule));
-        return new TrackedProcess(this, rule, rule.PolicyIds, _blockQuicOverride);
+        return new TrackedProcess(this, rule, rule.PolicyIds, _blockQuicOverride, _stripEchOverride);
     }
 
     /// <summary>The same process with what its parent now has — a child following its parent.</summary>
-    public TrackedProcess WithInherited(IReadOnlyList<Guid> policyIds, bool blockQuic)
-        => new TrackedProcess(this, MatchedRule, policyIds ?? Array.Empty<Guid>(), blockQuic);
+    public TrackedProcess WithInheritedFrom(TrackedProcess parent)
+    {
+        if (parent is null) throw new ArgumentNullException(nameof(parent));
+        return new TrackedProcess(this, MatchedRule, parent.PolicyIds, parent.BlockQuic, parent.StripEch);
+    }
+
+    /// <summary>Whether there is nothing left for <see cref="WithInheritedFrom"/> to change.</summary>
+    public bool HasInheritedSettingsOf(TrackedProcess parent)
+    {
+        if (parent is null) throw new ArgumentNullException(nameof(parent));
+        return parent.BlockQuic == BlockQuic && parent.StripEch == StripEch
+            && parent.PolicyIds.SequenceEqual(PolicyIds);
+    }
 
     // A child adopted through IncludeChildren: it inherits a policy without claiming one itself.
     public bool IsChild => MatchedRule == null && !IsExplicit;
@@ -100,6 +116,12 @@ public sealed class TrackedProcess
     /// from its parent.
     /// </summary>
     public bool BlockQuic => MatchedRule?.BlockQuic ?? _blockQuicOverride;
+
+    /// <summary>
+    /// Whether DNS answers to this process lose their ECH key: the filter's setting, or what a
+    /// child inherited from its parent.
+    /// </summary>
+    public bool StripEch => MatchedRule?.StripEch ?? _stripEchOverride;
 
     public override string ToString() => $"[{ProcessId}] {Name}";
 }

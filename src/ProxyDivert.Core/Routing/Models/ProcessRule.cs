@@ -37,6 +37,13 @@ public sealed class ProcessRule
     public bool BlockQuic { get; set; } = true;
 
     /// <summary>
+    /// Makes the Encrypted Client Hello key in DNS HTTPS records unusable for the caught processes,
+    /// so they connect with the real site name readable and host rules match from the first
+    /// connection. The network operator can read that name too.
+    /// </summary>
+    public bool StripEch { get; set; }
+
+    /// <summary>
     /// The policies applied to whatever this filter catches, in priority order: the rules of the
     /// first policy are tried before those of the second, and the first rule that matches decides
     /// the connection, and it leaves through that policy's outbound. A connection no policy claims
