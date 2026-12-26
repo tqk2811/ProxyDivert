@@ -28,7 +28,7 @@ Phân giải DNS bằng request HTTPS tới máy chủ như `https://dns.google/
 
 ## QUIC (HTTP/3)
 
-Giao thức HTTP/3 chạy trên **UDP/443**. Trình duyệt ưu tiên QUIC nếu được; khi đó không có kết nối TCP nào để đọc SNI. Tool chặn UDP/443 của tiến trình mục tiêu thì trình duyệt tự lùi về TCP+TLS, nhờ vậy định tuyến theo SNI hoạt động.
+Giao thức HTTP/3 chạy trên **UDP/443**. Trình duyệt ưu tiên QUIC nếu được; khi đó không có kết nối TCP nào để đọc SNI. Bộ lọc tiến trình bật *Chặn QUIC* (mặc định) thì tool từ chối mọi UDP/443 của tiến trình đó và trình duyệt lùi về TCP+TLS, nhờ vậy định tuyến theo SNI hoạt động ([chi tiết](#L314)).
 
 ## CIDR
 
@@ -144,13 +144,13 @@ Cột của `DataGrid` (`DataGridComboBoxColumn`, `DataGridTextColumn`...) khôn
 
 ## Bộ luật (policy) và thứ tự ưu tiên
 
-Một **bộ luật** (`RoutingPolicy`) là danh sách đích có tên, cộng với **một** đường ra dùng chung (`OutboundId`) và hai thiết lập UDP / Block QUIC. Nó là khung trái của tab Rules; lưới bên phải là luật của bộ luật đang chọn. Luật (`RoutingRule`) chỉ nói "đích này thuộc về bộ luật này" — nó **không** có đường ra riêng, vì hai đường ra khác nhau nghĩa là hai bộ luật khác nhau, mà bộ lọc thì xếp được chúng theo thứ tự nó muốn.
+Một **bộ luật** (`RoutingPolicy`) là danh sách đích có tên, cộng với **một** đường ra dùng chung (`OutboundId`) và thiết lập UDP. Nó là khung trái của tab Rules; lưới bên phải là luật của bộ luật đang chọn. Luật (`RoutingRule`) chỉ nói "đích này thuộc về bộ luật này" — nó **không** có đường ra riêng, vì hai đường ra khác nhau nghĩa là hai bộ luật khác nhau, mà bộ lọc thì xếp được chúng theo thứ tự nó muốn.
 
 Một **bộ lọc tiến trình** giữ một **danh sách** bộ luật theo thứ tự ưu tiên (`ProcessRule.PolicyIds`). Lúc định tuyến, luật được duyệt hết bộ luật thứ nhất (theo `Order` của chính nó) rồi mới sang bộ luật thứ hai; khớp cái nào trước thì kết nối đi theo đường ra của **bộ luật chứa luật đó**. Cố ý KHÔNG trộn rồi sắp lại theo `Order` chung: hai bộ luật viết riêng có `Order` trùng nhau, trộn lại thì thứ tự do con số tình cờ nhỏ hơn quyết định chứ không do người dùng.
 
 Không bộ luật nào khớp = không ai nhận kết nối đó ⇒ **đi thẳng**. Không còn khái niệm "đường ra mặc định" nữa; muốn bắt hết thì thêm một bộ luật có luật `*` và đặt nó cuối danh sách.
 
-Hai thiết lập UDP và Block QUIC lấy theo **bộ luật đứng đầu**, vì một kết nối không thể chọn chúng theo từng luật.
+Thiết lập UDP lấy theo **bộ luật đứng đầu**, vì một kết nối không thể chọn nó theo từng luật. *Chặn QUIC* không thuộc bộ luật mà thuộc [bộ lọc tiến trình](#L181).
 
 ## Edit mode của DataGrid và IsReadOnly
 
@@ -313,9 +313,9 @@ Sau khi engine nhận snapshot mới, ba việc xảy ra với những gì ĐANG
 
 ## BlockQuic và UDP đi theo quyết định TCP
 
-`RoutingPolicy.BlockQuic` (mặc định bật) sinh ra để trình duyệt không lách qua proxy bằng QUIC (UDP/443) trong khi TCP của nó đang bị tunnel. `ResolveUdp` vì thế **resolve mục tiêu như TCP trước**: TCP ra Direct (policy Direct, hoặc không luật nào nhận) ⇒ UDP ra Direct luôn, kể cả QUIC — không có proxy nào để lách. TCP ra Block ⇒ Block. TCP qua proxy/VPN thì `UdpMode` mới lên tiếng: `ThroughOutbound` + outbound chở được UDP ⇒ đi cùng tunnel (QUIC cũng vậy); còn lại QUIC bị chặn nếu BlockQuic, UDP thường theo `UdpMode.Direct`/`Block`.
+`ProcessRule.BlockQuic` (mặc định bật, đặt trên **bộ lọc tiến trình**) từ chối mọi UDP/443 của tiến trình bộ lọc bắt được, **trước** mọi luật, bất kể tên miền hay đường ra: datagram không mang tên nên luật theo domain không chắc nhận ra nó (ECH, câu trả lời DNS không nghe được) và QUIC sẽ lọt đi thẳng dù TCP của cùng trang đang bị chặn hay tunnel. Tắt đi thì `ResolveUdp` **resolve mục tiêu như TCP trước**: TCP ra Direct hoặc Block thì UDP theo đó; TCP qua proxy/VPN thì `UdpMode` mới lên tiếng (`ThroughOutbound` + outbound chở được UDP ⇒ đi cùng tunnel, không chở được ⇒ chặn; `Direct` ⇒ đi thẳng).
 
-Bài học đứng sau: chặn QUIC bằng cách **thả gói im lặng** khiến Chrome gửi lại Initial theo lũy thừa (đo trên log: 0,13 → 0,26 → 0,5 → 1 → 2 → 5 → 10 giây) và chỉ rơi về TCP sau vài giây. Với policy Direct, việc đó biến "mở trang mất 3–10 giây" thành triệu chứng của… một cờ mặc định. Hướng tốt hơn cho chế độ proxy (chưa làm): trả ICMP Port Unreachable để QUIC thất bại tức thì.
+Chặn bằng cách **thả gói im lặng** khiến Chrome gửi lại Initial theo lũy thừa (đo trên log: 0,13 → 0,26 → 0,5 → 1 → 2 → 5 → 10 giây) và chỉ rơi về TCP sau vài giây, nên datagram bị từ chối được trả lời bằng ICMP Port Unreachable (`PortUnreachablePacketBuilder`, hỏi ở **mọi** datagram nên bật giữa chừng cũng cắt được phiên QUIC đang chạy). Việc Chrome có lùi về TCP ngay khi nhận ICMP hay không **chưa được đo** trên máy thật.
 
 ## Hàng đợi gói của driver WinDivert (QueueLength / QueueTime / QueueSize)
 
@@ -519,8 +519,8 @@ hai domain đó, phải lấy tên từ chính lời client nói ra ([[SNI]] ho�
 
 Bản nâng cấp của TLS mã hoá luôn phần ClientHello chứa SNI, nên bên trung gian chỉ còn thấy một tên
 bọc ngoài (với Cloudflare là `cloudflare-ech.com`) chứ không thấy domain thật. Khi client bật ECH thì
-mọi cách đọc trộm SNI đều vô hiệu; lúc đó chỉ còn suy đoán theo bảng DNS ngược, hoặc tắt ECH ở phía
-trình duyệt.
+mọi cách đọc trộm SNI đều vô hiệu. Tool nhận ra tên bọc ngoài đã biết (`cloudflare-ech.com`): không ghi nó vào bảng DNS ngược
+mà ưu tiên tên đã học cho IP đó. Không dựa vào việc có extension ECH được, vì trình duyệt còn gửi ECH giả (GREASE) kèm SNI thật.
 
 ## PPP, LCP/IPCP và restart counter
 

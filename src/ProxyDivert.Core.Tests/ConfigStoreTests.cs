@@ -114,6 +114,30 @@ public class ConfigStoreTests : IDisposable
         Assert.True(arguments.Negate);
     }
 
+    // The setting moved from the policy to the filter: it is written on the filter, and a file that
+    // still carries it on a policy loads with the filter's default.
+    [Fact]
+    public void Block_quic_round_trips_on_the_filter_and_an_old_policy_property_is_ignored()
+    {
+        var store = new ConfigStore(ConfigPath);
+        AppConfig config = AppConfig.CreateDefault();
+        config.ProcessRules.Add(new ProcessRule { Id = Guid.NewGuid(), Name = "off", BlockQuic = false });
+        store.Save(config);
+
+        Assert.False(new ConfigStore(ConfigPath).Load().ProcessRules.Single().BlockQuic);
+
+        string json = File.ReadAllText(ConfigPath);
+        json = json.Replace("\"BlockQuic\": false,", string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("BlockQuic", json, StringComparison.Ordinal);
+        json = json.Replace("\"UdpMode\":", "\"BlockQuic\": false, \"UdpMode\":", StringComparison.Ordinal);
+        Assert.Contains("BlockQuic", json, StringComparison.Ordinal);
+        File.WriteAllText(ConfigPath, json);
+
+        AppConfig loaded = new ConfigStore(ConfigPath).Load();
+        Assert.True(loaded.ProcessRules.Single().BlockQuic);
+        Assert.NotEmpty(loaded.Policies);
+    }
+
     [Fact]
     public void Password_is_stored_in_clear_text_and_comes_back_as_written()
     {

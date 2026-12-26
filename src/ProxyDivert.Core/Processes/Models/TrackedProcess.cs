@@ -38,12 +38,13 @@ public sealed class TrackedProcess
     public DateTime AttachedUtc { get; } = DateTime.UtcNow;
 
     private readonly bool _includeChildrenOverride;
+    private readonly bool _blockQuicOverride;
 
     public TrackedProcess(
         uint processId, string name, string? executablePath, ProcessRule? matchedRule,
         IReadOnlyList<Guid> policyIds,
         uint parentProcessId = 0, bool isExplicit = false, bool includeChildren = false,
-        string? commandLine = null)
+        string? commandLine = null, bool blockQuic = true)
     {
         ProcessId = processId;
         Name = name;
@@ -54,10 +55,11 @@ public sealed class TrackedProcess
         ParentProcessId = parentProcessId;
         IsExplicit = isExplicit;
         _includeChildrenOverride = includeChildren;
+        _blockQuicOverride = blockQuic;
     }
 
-    // The copy behind WithRule/WithPolicies: same process, same moment of attachment, new routing.
-    private TrackedProcess(TrackedProcess source, ProcessRule? matchedRule, IReadOnlyList<Guid> policyIds)
+    // The copy behind WithRule/WithInherited: same process, same moment of attachment, new routing.
+    private TrackedProcess(TrackedProcess source, ProcessRule? matchedRule, IReadOnlyList<Guid> policyIds, bool blockQuic)
     {
         ProcessId = source.ProcessId;
         Name = source.Name;
@@ -69,6 +71,7 @@ public sealed class TrackedProcess
         IsExplicit = source.IsExplicit;
         AttachedUtc = source.AttachedUtc;
         _includeChildrenOverride = source._includeChildrenOverride;
+        _blockQuicOverride = blockQuic;
     }
 
     /// <summary>
@@ -79,18 +82,24 @@ public sealed class TrackedProcess
     public TrackedProcess WithRule(ProcessRule rule)
     {
         if (rule is null) throw new ArgumentNullException(nameof(rule));
-        return new TrackedProcess(this, rule, rule.PolicyIds);
+        return new TrackedProcess(this, rule, rule.PolicyIds, _blockQuicOverride);
     }
 
-    /// <summary>The same process routed by a different list — a child following its parent.</summary>
-    public TrackedProcess WithPolicies(IReadOnlyList<Guid> policyIds)
-        => new TrackedProcess(this, MatchedRule, policyIds ?? Array.Empty<Guid>());
+    /// <summary>The same process with what its parent now has — a child following its parent.</summary>
+    public TrackedProcess WithInherited(IReadOnlyList<Guid> policyIds, bool blockQuic)
+        => new TrackedProcess(this, MatchedRule, policyIds ?? Array.Empty<Guid>(), blockQuic);
 
     // A child adopted through IncludeChildren: it inherits a policy without claiming one itself.
     public bool IsChild => MatchedRule == null && !IsExplicit;
 
     // Whether processes spawned by this one should be redirected too.
     public bool IncludeChildren => MatchedRule?.IncludeChildren ?? _includeChildrenOverride;
+
+    /// <summary>
+    /// Whether this process's UDP/443 is refused: the filter's setting, or what a child inherited
+    /// from its parent.
+    /// </summary>
+    public bool BlockQuic => MatchedRule?.BlockQuic ?? _blockQuicOverride;
 
     public override string ToString() => $"[{ProcessId}] {Name}";
 }

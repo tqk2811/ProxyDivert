@@ -80,7 +80,7 @@ layout is in [docs/Architecture.md](docs/Architecture.md#L5).
    tick the policies the filter applies, whose rules are tried from the top policy down so that the
    first rule that matches decides — drag them, or use ▲▼, to say which comes first. That arrangement is kept for
    the unticked policies too, so unticking one and ticking it again does not move it. The top policy
-   is also the one whose UDP mode and Block QUIC apply. Closing the window with unsaved changes asks
+   is also the one whose UDP mode applies. Closing the window with unsaved changes asks
    whether to save them, drop them, or go back. The filter list is tried from the top down as well:
    a process is caught by the first filter that matches it and by no other, so drag a row by its
    grip to say which comes first — the grid deliberately does not sort by column, because the row
@@ -160,8 +160,8 @@ measurements: [docs/Architecture.md](docs/Architecture.md#L37).
   suspended" if you want nothing to escape.
 - UDP goes through a proxy only with **SOCKS5**, and through a VPN only when that VPN runs inside
   this process (everything except a WireGuard `.conf` on wireproxy — see below). Every other
-  outbound — SSH included — blocks UDP rather than leaking it. QUIC (UDP/443) is blocked by default so browsers fall
-  back to TCP.
+  outbound — SSH included — blocks UDP rather than leaking it. Each filter blocks QUIC (UDP/443) by default, whatever the
+  site, so browsers fall back to TCP.
 - Games with a kernel anti-cheat may treat packet redirection as interference.
 - **SoftEther** needs the genuine watermark blob to reach a real server, which is GPL data this
   repository cannot ship — without it the server answers HTTP 403. Press **Download** under
@@ -303,7 +303,7 @@ Only the part of the handshake that carries the name is split, so there is no co
 connection is up ([details](docs/Architecture.md#L135)). VPN and SSH outbounds do not offer it —
 their traffic is already encrypted end to end.
 
-**Per policy.** On the **Rules** tab each policy has the same two switches beside Block QUIC, as
+**Per policy.** On the **Rules** tab each policy has the same two switches beside the UDP mode, as
 three-state boxes: ticked turns anti-DPI on for whatever the policy's rules match, empty turns it
 off, and the filled square follows the outbound. Its own *DPI bytes* box, left empty, uses the
 outbound's. The policy wins over the outbound, so one proxy can split only the sites that need it.

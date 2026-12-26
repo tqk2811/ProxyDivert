@@ -222,6 +222,51 @@ public class ProcessRuleTrackerTests
         Assert.Equal(new[] { ProxyPolicy }, Policies(fixture, 102));
     }
 
+    [Fact]
+    public void Children_inherit_the_quic_block_and_follow_an_edit_that_flips_only_it()
+    {
+        using var fixture = new Fixture();
+        fixture.Machine
+            .Start(100, "chrome.exe")
+            .Start(101, "helper.exe", parentPid: 100)
+            .Start(102, "crashpad.exe", parentPid: 101);
+        fixture.Inventory.Refresh();
+
+        ProcessRule rule = Rule("chrome.exe", ProxyPolicy);
+        rule.BlockQuic = false;
+        fixture.Tracker.Start(new[] { rule });
+
+        uint[] pids = { 100, 101, 102 };
+        Assert.All(pids, pid => Assert.False(fixture.Tracker.IsQuicBlocked(pid)));
+
+        foreach (bool blocked in new[] { true, false })
+        {
+            ProcessRule edited = Rule("chrome.exe", ProxyPolicy);
+            edited.BlockQuic = blocked;
+            fixture.Tracker.ApplyRules(new[] { edited });
+
+            Assert.All(pids, pid => Assert.Equal(blocked, fixture.Tracker.IsQuicBlocked(pid)));
+        }
+
+        Assert.False(fixture.Tracker.IsQuicBlocked(999));
+    }
+
+    [Fact]
+    public void A_process_named_directly_blocks_quic_unless_told_otherwise()
+    {
+        using var fixture = new Fixture();
+        fixture.Machine.Start(100, "a.exe").Start(200, "b.exe").Start(201, "c.exe", parentPid: 200);
+        fixture.Inventory.Refresh();
+        fixture.Tracker.Start(Array.Empty<ProcessRule>());
+
+        fixture.Tracker.AttachProcessId(100, ProxyPolicy);
+        fixture.Tracker.AttachProcessId(200, ProxyPolicy, blockQuic: false);
+
+        Assert.True(fixture.Tracker.IsQuicBlocked(100));
+        Assert.False(fixture.Tracker.IsQuicBlocked(200));
+        Assert.False(fixture.Tracker.IsQuicBlocked(201));
+    }
+
     // Windows never clears a parent id, so a long-lived process can name a pid that has since gone
     // to something unrelated — and adopting on that would redirect a stranger.
     [Fact]

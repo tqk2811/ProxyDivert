@@ -68,17 +68,6 @@ public sealed partial class PolicyRowViewModel : ObservableObject
         }
     }
 
-    public bool BlockQuic
-    {
-        get => Model.BlockQuic;
-        set
-        {
-            if (value == Model.BlockQuic) return;
-            Model.BlockQuic = value;
-            OnPropertyChanged();
-        }
-    }
-
     /// <summary>Anti-DPI TLS for what this policy matches: ticked, unticked, or (null) as the outbound says.</summary>
     public bool? AntiDpiTls
     {

@@ -365,6 +365,11 @@
                                   Content="{DynamicResource Str.Process.IncludeChildrenLong}"
                                   IsChecked="{Binding IncludeChildren}"/>
 
+                        <CheckBox DockPanel.Dock="Top" Margin="0,6,0,0"
+                                  Content="{DynamicResource Str.Process.BlockQuic}"
+                                  ToolTip="{DynamicResource Str.Process.BlockQuicTip}"
+                                  IsChecked="{Binding BlockQuic}"/>
+
                         <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Subtle}"
                                    Margin="0,6,0,0" TextWrapping="Wrap"
                                    Text="{DynamicResource Str.Process.PolicyOrderHint}"/>

@@ -244,6 +244,7 @@ public sealed class RedirectEngine : IDisposable
             TcpConnectionHandler = HandleTcpAsync,
             UdpDatagramHandler = HandleUdpDatagram,
             ShouldRedirectUdp = ShouldRedirectUdpFlow,
+            ShouldRejectUdp = ShouldRejectUdpDatagram,
             // Always set, whether or not a policy asks for secure DNS today: the options are fixed
             // for the life of the redirector, and a save that ticks the box on a policy has to take
             // effect without a restart. With nothing ticked every query is answered "pass" in a
@@ -562,6 +563,9 @@ public sealed class RedirectEngine : IDisposable
     // goes out of the process's own socket, exactly as it would with the engine switched off.
     private bool ShouldRedirectUdpFlow(uint processId, IPAddress destination, ushort destinationPort, bool isIpv6)
         => _run?.Udp.ShouldRedirect(processId, destination, destinationPort, isIpv6) ?? false;
+
+    private bool ShouldRejectUdpDatagram(uint processId, IPAddress destination, ushort destinationPort, bool isIpv6)
+        => _run?.Udp.ShouldReject(processId, destination, destinationPort, isIpv6) ?? false;
 
     // Dropped rather than passed on: the run that would have tunnelled it is gone, and sending it
     // out from here would carry the machine's real address.

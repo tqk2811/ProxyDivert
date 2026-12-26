@@ -30,9 +30,9 @@ Luật định tuyến so khớp theo domain, nhưng gói tin không mang sẵn 
 
 Bước 1 không dùng được trong mấy trường hợp, lúc đó phải chịu phỏng đoán của bước 2:
 
-- **UDP và QUIC** — không có ClientHello để đọc.
+- **UDP và QUIC** — không có ClientHello để đọc (QUIC bị bộ lọc chặn thì trình duyệt lùi về TCP).
 - **Giao thức server nói trước** (SMTP, FTP, SSH) — chờ 3 giây không thấy gì thì bỏ qua.
-- **[ECH](Glossary-vi.md#L518)** — trình duyệt mã hoá luôn ClientHello, SNI biến mất.
+- **[ECH](Glossary-vi.md#L518)** — SNI chỉ còn là tên bọc ngoài (`cloudflare-ech.com`), bị bỏ qua khi đã biết tên khác của IP.
 
 ## Độ trễ với traffic không chuyển hướng
 

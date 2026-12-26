@@ -52,11 +52,26 @@ public sealed class ProcessPolicyMap : IProcessPolicySource
         return false;
     }
 
+    private readonly ConcurrentDictionary<uint, bool> _quicBlocked = new ConcurrentDictionary<uint, bool>();
+
+    public bool IsQuicBlocked(uint processId)
+        => _quicBlocked.TryGetValue(processId, out bool blocked) && blocked;
+
+    public void SetQuicBlocked(uint processId, bool blocked) => _quicBlocked[processId] = blocked;
+
     /// <summary>Replaces this process's list. Never edits the one a connection may be reading.</summary>
     public void Set(uint processId, IReadOnlyList<Guid> policyIds)
         => _byProcessId[processId] = policyIds ?? Array.Empty<Guid>();
 
-    public void Remove(uint processId) => _byProcessId.TryRemove(processId, out _);
+    public void Remove(uint processId)
+    {
+        _byProcessId.TryRemove(processId, out _);
+        _quicBlocked.TryRemove(processId, out _);
+    }
 
-    public void Clear() => _byProcessId.Clear();
+    public void Clear()
+    {
+        _byProcessId.Clear();
+        _quicBlocked.Clear();
+    }
 }

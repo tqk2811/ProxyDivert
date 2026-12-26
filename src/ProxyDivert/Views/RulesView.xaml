@@ -136,10 +136,6 @@
                         <ComboBox ItemsSource="{Binding UdpModes}" SelectedItem="{Binding SelectedPolicy.UdpMode}"
                                   ItemTemplate="{StaticResource EnumItemTemplate}"
                                   Width="150" Margin="8,0,0,0"/>
-
-                        <CheckBox Content="{DynamicResource Str.Rules.BlockQuic}"
-                                  IsChecked="{Binding SelectedPolicy.BlockQuic}"
-                                  VerticalAlignment="Center" Margin="20,0,0,0"/>
                     </WrapPanel>
 
                     <WrapPanel Margin="0,6,0,0" VerticalAlignment="Center">
@@ -203,7 +199,7 @@
                     </WrapPanel>
 
                     <TextBlock Style="{StaticResource Subtle}" Margin="0,6,0,0" TextWrapping="Wrap"
-                               Text="{DynamicResource Str.Rules.BlockQuicHint}"/>
+                               Text="{DynamicResource Str.Rules.PolicyHint}"/>
                 </StackPanel>
 
                 <DataGrid ItemsSource="{Binding Rules}" SelectedItem="{Binding SelectedRule}"

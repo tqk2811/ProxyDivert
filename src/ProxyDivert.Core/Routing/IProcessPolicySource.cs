@@ -22,4 +22,10 @@ public interface IProcessPolicySource
     /// which is the answer for every process that is not under redirection.
     /// </summary>
     bool TryGetPolicyIds(uint processId, out IReadOnlyList<Guid> policyIds);
+
+    /// <summary>
+    /// Whether the filter that claims this process refuses its UDP/443. False for a process
+    /// nothing claims.
+    /// </summary>
+    bool IsQuicBlocked(uint processId);
 }

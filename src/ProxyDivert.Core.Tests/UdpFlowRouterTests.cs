@@ -9,6 +9,7 @@ using ProxyDivert.Core.Engine;
 using ProxyDivert.Core.Engine.Interfaces;
 using ProxyDivert.Core.Outbounds;
 using ProxyDivert.Core.Routing;
+using ProxyDivert.Core.Routing.Compiled;
 using ProxyDivert.Core.Routing.Enums;
 using ProxyDivert.Core.Routing.Models;
 using TqkLibrary.WinDivert.Redirect.Models;
@@ -140,6 +141,25 @@ public class UdpFlowRouterTests
         bool redirect = f.Router.ShouldRedirect(Pid, IPAddress.Parse("8.8.8.8"), 53, isIpv6: false);
 
         Assert.False(redirect);
+    }
+
+    [Fact]
+    public void QuicOfAFilterThatBlocksIt_IsRejectedAndLoggedOncePerFlow()
+    {
+        RoutingPolicy policy = Policy(Outbound.DirectId, UdpMode.Direct);
+        using var f = new Fixture(policy, Socks5());
+        var processes = new ProcessPolicyMap();
+        processes.Set(Pid, new[] { policy.Id });
+        processes.SetQuicBlocked(Pid, true);
+        f.Slots.Resolver = new RoutingPolicyResolver(
+            CompiledRuleSet.Compile(new[] { policy }), new[] { Socks5() }, processes);
+        IPAddress server = IPAddress.Parse("8.8.8.8");
+
+        for (int i = 0; i < 3; i++) Assert.True(f.Router.ShouldReject(Pid, server, 443, isIpv6: false));
+
+        Assert.False(f.Router.ShouldReject(Pid, server, 53, isIpv6: false));
+        Assert.False(f.Router.ShouldReject(999, server, 443, isIpv6: false));
+        Assert.Single(f.Log.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("rejected"));
     }
 
     [Fact]

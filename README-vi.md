@@ -78,7 +78,7 @@ Repo gồm ứng dụng WPF (`src/`) và ba submodule trong `libs/`. Cấu trúc
    luật trên xuống, khớp cái nào trước thì cái đó quyết định, nên kéo thả hoặc dùng ▲▼ để sắp thứ
    tự ưu tiên.
    Thứ tự đó giữ nguyên kể cả với những bộ luật đang không tích, nên bỏ tích một cái rồi tích lại
-   không làm xáo chỗ. Bộ luật đứng đầu cũng là cái quyết định chế độ UDP và Block QUIC. Đóng cửa sổ
+   không làm xáo chỗ. Bộ luật đứng đầu cũng là cái quyết định chế độ UDP. Đóng cửa sổ
    khi còn thay đổi chưa lưu thì được hỏi lưu, không lưu, hay quay lại. Bảng bộ lọc cũng xét từ trên
    xuống: một tiến trình khớp bộ lọc nào trước thì theo bộ lọc đó và không xét tiếp, nên kéo tay cầm
    ở đầu dòng để sắp lại thứ tự (bảng này cố tình không cho sắp xếp theo cột — thứ tự dòng chính là
@@ -150,7 +150,7 @@ Khi engine chạy, mọi gói TCP/UDP đi ra của cả máy, dù có chuyển h
   thì dùng "Chạy ở trạng thái tạm dừng".
 - UDP chỉ qua proxy được với **SOCKS5**, và chỉ qua VPN được khi VPN đó chạy trong chính tiến trình
   này (tức là mọi loại trừ file `.conf` WireGuard chạy bằng wireproxy — xem mục dưới). Đường ra khác
-  — kể cả SSH — thì UDP bị chặn chứ không rò ra ngoài. QUIC (UDP/443) chặn mặc định để trình duyệt lùi về TCP.
+  — kể cả SSH — thì UDP bị chặn chứ không rò ra ngoài. Mỗi bộ lọc mặc định chặn QUIC (UDP/443), bất kể trang nào, để trình duyệt lùi về TCP.
 - Game có anti-cheat kernel có thể coi việc chuyển hướng gói tin là can thiệp.
 - **SoftEther** cần đúng khối watermark thật mới nói chuyện được với máy
   chủ thật; khối đó là dữ liệu GPL nên repo này không kèm — thiếu nó máy chủ trả HTTP 403. Bấm
@@ -286,7 +286,7 @@ thiết bị chỉ soi từng gói hoặc từng record không thấy được t
 Chỉ phần bắt tay chứa tên miền bị cắt, nên kết nối đã lên thì không tốn thêm gì
 ([chi tiết](docs/Architecture-vi.md#L130)). Đường ra VPN và SSH không có tuỳ chọn này — dữ liệu của chúng vốn đã mã hoá suốt đường.
 
-**Theo từng policy.** Ở tab **Rules**, mỗi policy có hai công tắc tương tự cạnh Block QUIC, dạng ô
+**Theo từng policy.** Ở tab **Rules**, mỗi policy có hai công tắc tương tự cạnh chế độ UDP, dạng ô
 3 trạng thái: tick là bật chống DPI cho những gì luật của policy khớp, trống là tắt, ô vuông đặc là
 theo outbound. Ô *Số byte DPI* riêng của policy để trống thì dùng của outbound. Policy thắng
 outbound, nên cùng một proxy có thể chỉ cắt cho những trang cần. Các ô bị mờ khi outbound của policy

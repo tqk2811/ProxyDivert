@@ -195,63 +195,76 @@ public class RoutingPolicyResolverTests
         Assert.Equal(OutboundKind.Direct, decision.Outbound.Kind);
     }
 
-    // The browser's TCP to this destination is tunnelled, so its QUIC must not go round the tunnel.
-    [Fact]
-    public void Quic_is_blocked_when_the_policy_says_so()
+    // The same resolver, for a process whose filter does or does not block QUIC.
+    private static RoutingPolicyResolver QuicResolver(RoutingPolicy policy, bool blockQuic, params Outbound[] outbounds)
     {
-        RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*"));
-        policy.UdpMode = UdpMode.Direct;
-        policy.BlockQuic = true;
-        var resolver = Resolver(policy, Socks5());
+        var processes = new ProcessPolicyMap();
+        processes.Set(Pid, new[] { policy.Id });
+        processes.SetQuicBlocked(Pid, blockQuic);
+        return new RoutingPolicyResolver(CompiledRuleSet.Compile(new[] { policy }), outbounds, processes);
+    }
 
-        RouteDecision decision = resolver.ResolveUdp(Target("www.google.com", port: 443, isUdp: true));
+    // The leak this setting exists for: a policy naming a site cannot claim a datagram whose host
+    // is unknown, so the QUIC used to leave direct while the site's TCP was blocked.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("example.com")]
+    public void Quic_is_blocked_whatever_the_host_when_the_filter_says_so(string? host)
+    {
+        RoutingPolicy policy = PolicyTo(Outbound.BlockId, Rule(HostMatcherType.Wildcard, "*.google.com"));
+        policy.UdpMode = UdpMode.Direct;
+        var resolver = QuicResolver(policy, blockQuic: true, Socks5());
+
+        RouteDecision decision = resolver.ResolveUdp(Target(host, port: 443, isUdp: true));
 
         Assert.Equal(OutboundKind.Block, decision.Outbound.Kind);
+        Assert.Equal("QUIC blocked by the process filter", decision.Reason);
     }
 
-    // The regression behind "every site takes five seconds to open": a policy whose outbound is
-    // Direct still blocked QUIC, so the browser spent its QUIC retries before falling back to a
-    // TCP that was going direct anyway. With nothing to protect, the datagram goes where TCP goes.
     [Fact]
-    public void Quic_goes_direct_when_tcp_would_go_direct_too()
-    {
-        RoutingPolicy policy = PolicyTo(Outbound.DirectId, Rule(HostMatcherType.Wildcard, "*"));
-        policy.UdpMode = UdpMode.Direct;
-        policy.BlockQuic = true;
-        var resolver = Resolver(policy, Socks5());
-
-        RouteDecision decision = resolver.ResolveUdp(Target("www.google.com", port: 443, isUdp: true));
-
-        Assert.Equal(OutboundKind.Direct, decision.Outbound.Kind);
-    }
-
-    // Same reasoning when the policy tunnels SOME destinations: QUIC to a host no rule claims is
-    // not bypassing anything, because that host's TCP is not tunnelled either.
-    [Fact]
-    public void Quic_to_a_destination_no_rule_claims_goes_direct()
-    {
-        RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*.google.com"));
-        policy.UdpMode = UdpMode.Direct;
-        policy.BlockQuic = true;
-        var resolver = Resolver(policy, Socks5());
-
-        Assert.Equal(OutboundKind.Direct, resolver.ResolveUdp(Target("example.com", port: 443, isUdp: true)).Outbound.Kind);
-        Assert.Equal(OutboundKind.Block, resolver.ResolveUdp(Target("www.google.com", port: 443, isUdp: true)).Outbound.Kind);
-    }
-
-    // An outbound that carries UDP carries QUIC: the block is for QUIC that would escape the
-    // tunnel, not for QUIC as such.
-    [Fact]
-    public void Quic_rides_the_tunnel_when_the_outbound_carries_udp()
+    public void Quic_is_blocked_even_when_the_outbound_could_carry_it()
     {
         RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*"));
         policy.UdpMode = UdpMode.ThroughOutbound;
-        policy.BlockQuic = true;
-        var resolver = Resolver(policy, Socks5());
+        var resolver = QuicResolver(policy, blockQuic: true, Socks5());
 
-        RouteDecision decision = resolver.ResolveUdp(Target("www.google.com", port: 443, isUdp: true));
+        Assert.Equal(OutboundKind.Block,
+            resolver.ResolveUdp(Target("www.google.com", port: 443, isUdp: true)).Outbound.Kind);
+    }
 
-        Assert.Equal(OutboundKind.Socks5, decision.Outbound.Kind);
+    [Fact]
+    public void Udp_on_other_ports_is_not_touched_by_the_quic_block()
+    {
+        RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*"));
+        policy.UdpMode = UdpMode.ThroughOutbound;
+        var resolver = QuicResolver(policy, blockQuic: true, Socks5());
+
+        Assert.False(resolver.IsQuicBlocked(Pid, 8443));
+        Assert.Equal(OutboundKind.Socks5,
+            resolver.ResolveUdp(Target("www.google.com", port: 8443, isUdp: true)).Outbound.Kind);
+    }
+
+    [Fact]
+    public void A_process_nothing_claims_keeps_its_quic()
+    {
+        var resolver = QuicResolver(Policy(Rule(HostMatcherType.Wildcard, "*")), blockQuic: true, Socks5());
+
+        Assert.False(resolver.IsQuicBlocked(999, 443));
+    }
+
+    // With the block off, QUIC follows the decision its TCP twin would get, then UdpMode.
+    [Theory]
+    [InlineData(UdpMode.ThroughOutbound, OutboundKind.Socks5)]
+    [InlineData(UdpMode.Direct, OutboundKind.Direct)]
+    public void Quic_follows_the_udp_mode_when_the_filter_does_not_block_it(UdpMode mode, OutboundKind expected)
+    {
+        RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*"));
+        policy.UdpMode = mode;
+        var resolver = QuicResolver(policy, blockQuic: false, Socks5());
+
+        Assert.False(resolver.IsQuicBlocked(Pid, 443));
+        Assert.Equal(expected,
+            resolver.ResolveUdp(Target("www.google.com", port: 443, isUdp: true)).Outbound.Kind);
     }
 
     // A rule that sends a destination to Block sends its UDP there too, whatever the UDP mode.
@@ -260,7 +273,6 @@ public class RoutingPolicyResolverTests
     {
         RoutingPolicy policy = PolicyTo(Outbound.BlockId, Rule(HostMatcherType.Wildcard, "*"));
         policy.UdpMode = UdpMode.Direct;
-        policy.BlockQuic = false;
         var resolver = Resolver(policy, Socks5());
 
         RouteDecision decision = resolver.ResolveUdp(Target("example.com", port: 12345, isUdp: true));
@@ -273,7 +285,6 @@ public class RoutingPolicyResolverTests
     {
         RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*"));
         policy.UdpMode = UdpMode.ThroughOutbound;
-        policy.BlockQuic = false;
         var resolver = Resolver(policy, HttpProxy());   // HTTP proxies cannot carry UDP
 
         RouteDecision decision = resolver.ResolveUdp(Target("example.com", port: 12345, isUdp: true));
@@ -286,7 +297,6 @@ public class RoutingPolicyResolverTests
     {
         RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*"));
         policy.UdpMode = UdpMode.ThroughOutbound;
-        policy.BlockQuic = false;
         var resolver = Resolver(policy, Socks5());
 
         RouteDecision decision = resolver.ResolveUdp(Target("example.com", port: 12345, isUdp: true));
@@ -302,7 +312,6 @@ public class RoutingPolicyResolverTests
     {
         RoutingPolicy policy = Policy(Rule(HostMatcherType.Wildcard, "*"));
         policy.UdpMode = UdpMode.ThroughOutbound;
-        policy.BlockQuic = true;
         var resolver = Resolver(policy, Socks5());
 
         RouteDecision decision = resolver.ResolveUdp(Target(host: null, address: "8.8.8.8", port: 53, isUdp: true));
@@ -317,7 +326,6 @@ public class RoutingPolicyResolverTests
     {
         RoutingPolicy policy = Policy(Rule(HostMatcherType.Protocol, "udp"));
         policy.UdpMode = UdpMode.ThroughOutbound;
-        policy.BlockQuic = false;
         var resolver = Resolver(policy, Socks5());
 
         RouteDecision decision = resolver.ResolveUdp(Target(host: null, address: "8.8.8.8", port: 53, isUdp: true));
@@ -360,6 +368,8 @@ public class RoutingPolicyResolverTests
 
         public int Reads { get; private set; }
 
+        public bool IsQuicBlocked(uint processId) => false;
+
         public bool TryGetPolicyIds(uint processId, out IReadOnlyList<Guid> policyIds)
         {
             policyIds = Reads++ == 0 ? _first : _rest;
@@ -370,7 +380,7 @@ public class RoutingPolicyResolverTests
     // ResolveUdp used to ask twice: GetPolicy(pid) for the UDP settings, then Resolve(target) for
     // the rules. That was harmless while the resolver held a frozen copy of the table. It is not
     // harmless now that the table is read live — the two reads can land either side of a filter
-    // edit, and the datagram is then answered with one policy's BlockQuic against another policy's
+    // edit, and the datagram is then answered with one policy's UdpMode against another policy's
     // rules, which is a combination the user never configured.
     [Fact]
     public void ResolveUdp_asks_which_policies_a_process_has_exactly_once()
@@ -401,7 +411,6 @@ public class RoutingPolicyResolverTests
             Name = "claiming",
             OutboundId = ProxyId,
             UdpMode = UdpMode.Direct,
-            BlockQuic = false,
         };
         claiming.Rules.Add(Rule(HostMatcherType.Wildcard, "*"));
 

@@ -14,8 +14,12 @@ public sealed class RouteDecision
 
     public RoutingPolicy Policy { get; }
 
-    public RouteDecision(Outbound outbound, RoutingPolicy policy, RoutingRule? matchedRule)
+    // Set only when the answer came from something other than the rules.
+    private readonly string? _reason;
+
+    public RouteDecision(Outbound outbound, RoutingPolicy policy, RoutingRule? matchedRule, string? reason = null)
     {
+        _reason = reason;
         Outbound = outbound;
         Policy = policy;
         MatchedRule = matchedRule;
@@ -30,7 +34,9 @@ public sealed class RouteDecision
     /// <summary>Carry it through an outbound: a proxy or a VPN, the only case that needs a source.</summary>
     public bool UsesTunnel => !IsDirect && !IsBlocked;
 
-    public string Reason => MatchedRule != null
+    public string Reason => _reason != null
+        ? _reason
+        : MatchedRule != null
         ? $"{Policy.Name}: {MatchedRule.Matcher}:{MatchedRule.Pattern}"
         : "no policy matched";
 

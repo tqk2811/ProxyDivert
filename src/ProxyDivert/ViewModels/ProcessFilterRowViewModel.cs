@@ -75,6 +75,17 @@ public sealed partial class ProcessFilterRowViewModel : ObservableObject
         }
     }
 
+    public bool BlockQuic
+    {
+        get => Model.BlockQuic;
+        set
+        {
+            if (value == Model.BlockQuic) return;
+            Model.BlockQuic = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>The condition tree, shown in the cell as the sentence it reads as.</summary>
     public ProcessCondition? Condition => Model.Condition;
 

@@ -49,6 +49,31 @@ public class ProcessFilterDirtyTests
     }
 
     [Fact]
+    public void Blocking_quic_is_an_edit()
+    {
+        ProcessFilterViewModel model = Open();
+        model.BlockQuic = !model.BlockQuic;
+
+        Assert.True(model.IsDirty);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_quic_block_is_loaded_and_written_back(bool blocked)
+    {
+        var rule = new ProcessRule { Id = Guid.NewGuid(), Name = "test", BlockQuic = blocked };
+        var model = new ProcessFilterViewModel(rule, All);
+        Assert.Equal(blocked, model.BlockQuic);
+
+        model.BlockQuic = !blocked;
+        model.ApplyTo(rule);
+
+        Assert.Equal(!blocked, rule.BlockQuic);
+        Assert.Equal(!blocked, new ProcessFilterRowViewModel(rule).BlockQuic);
+    }
+
+    [Fact]
     public void Ticking_a_policy_is_an_edit()
     {
         ProcessFilterViewModel model = Open();

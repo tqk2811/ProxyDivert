@@ -33,12 +33,13 @@ internal sealed class UdpFlowRouter
     private readonly OutboundIpv6Capability _ipv6Capability;
     private readonly ILogger _logger;
 
-    // When each Direct flow was last logged. ShouldRedirect runs for every datagram of a flow left
+    // When each Direct or rejected flow was last logged. ShouldRedirect runs for every datagram of a flow left
     // direct (nothing remembers it), on the pump thread: a QUIC download logged thousands of lines a
     // second. Once per flow per interval says the same thing.
-    private static readonly long DirectLogIntervalTicks = Stopwatch.Frequency * 60;
-    private const int DirectLogCapacity = 4096;
+    private static readonly long LogIntervalTicks = Stopwatch.Frequency * 60;
+    private const int LogCapacity = 4096;
     private readonly ConcurrentDictionary<(uint Pid, IPAddress Address, ushort Port), long> _directLogged = new();
+    private readonly ConcurrentDictionary<(uint Pid, IPAddress Address, ushort Port), long> _rejectLogged = new();
 
     public UdpFlowRouter(
         IResolverSource resolvers,
@@ -54,6 +55,19 @@ internal sealed class UdpFlowRouter
         _outbounds = outbounds ?? throw new ArgumentNullException(nameof(outbounds));
         _ipv6Capability = ipv6Capability ?? throw new ArgumentNullException(nameof(ipv6Capability));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    // Asked on the packet path for every datagram, before ShouldRedirect: true means it is refused
+    // with "port unreachable". Only the filter's QUIC block does that — a rule's Block is dropped
+    // inside the relay.
+    public bool ShouldReject(uint processId, IPAddress destination, ushort destinationPort, bool isIpv6)
+    {
+        if (!_resolvers.Resolver.IsQuicBlocked(processId, destinationPort)) return false;
+
+        if (ShouldLog(_rejectLogged, processId, destination, destinationPort))
+            _logger.LogInformation("udp pid={Pid} -> {Destination}:{Port} rejected, the process filter blocks QUIC",
+                processId, destination, destinationPort);
+        return true;
     }
 
     // Asked on the packet path, before a UDP flow is redirected at all.
@@ -79,20 +93,22 @@ internal sealed class UdpFlowRouter
         RouteDecision decision = _resolvers.Resolver.ResolveUdp(target);
         if (!decision.IsDirect) return true;
 
-        if (_logger.IsEnabled(LogLevel.Debug) && ShouldLogDirect(processId, destination, destinationPort))
+        if (_logger.IsEnabled(LogLevel.Debug) && ShouldLog(_directLogged, processId, destination, destinationPort))
             _logger.LogDebug("udp pid={Pid} -> {Target} left direct, unredirected ({Reason})",
                 processId, target, decision.Reason);
         return false;
     }
 
-    private bool ShouldLogDirect(uint processId, IPAddress destination, ushort destinationPort)
+    private static bool ShouldLog(
+        ConcurrentDictionary<(uint Pid, IPAddress Address, ushort Port), long> logged,
+        uint processId, IPAddress destination, ushort destinationPort)
     {
         long now = Stopwatch.GetTimestamp();
         var key = (processId, destination, destinationPort);
-        if (_directLogged.TryGetValue(key, out long last) && now - last < DirectLogIntervalTicks) return false;
+        if (logged.TryGetValue(key, out long last) && now - last < LogIntervalTicks) return false;
         // Bounded the blunt way: the cost of forgetting is one repeated log line per flow.
-        if (_directLogged.Count >= DirectLogCapacity) _directLogged.Clear();
-        _directLogged[key] = now;
+        if (logged.Count >= LogCapacity) logged.Clear();
+        logged[key] = now;
         return true;
     }
 

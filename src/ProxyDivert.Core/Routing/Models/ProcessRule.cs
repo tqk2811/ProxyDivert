@@ -29,11 +29,19 @@ public sealed class ProcessRule
     public bool IncludeChildren { get; set; } = true;
 
     /// <summary>
+    /// Refuses every UDP/443 datagram of the caught processes, before any rule is read: a datagram
+    /// carries no host name to match by, so a rule blocking or tunnelling a site cannot be relied
+    /// on to see its QUIC. The sender is told the port is unreachable and a browser falls back to
+    /// TCP, where the name can be read. Turn off to let QUIC ride a UDP-capable outbound.
+    /// </summary>
+    public bool BlockQuic { get; set; } = true;
+
+    /// <summary>
     /// The policies applied to whatever this filter catches, in priority order: the rules of the
     /// first policy are tried before those of the second, and the first rule that matches decides
     /// the connection, and it leaves through that policy's outbound. A connection no policy claims
-    /// goes Direct. The first policy is also the one whose UDP mode and Block QUIC apply, those
-    /// being settings a connection cannot pick per rule.
+    /// goes Direct. The first policy is also the one whose UDP mode applies, that
+    /// being a setting a connection cannot pick per rule.
     /// </summary>
     /// <remarks>
     /// A list rather than one policy because a policy is a rule set, and rule sets are worth

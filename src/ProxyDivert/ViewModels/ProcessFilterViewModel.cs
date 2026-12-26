@@ -30,6 +30,7 @@ public sealed partial class ProcessFilterViewModel : ObservableObject
         // even on screen would mark the filter as edited by the act of opening it.
         _name = rule.Name;
         _includeChildren = rule.IncludeChildren;
+        _blockQuic = rule.BlockQuic;
 
         BuildPolicyList(rule, policies);
 
@@ -72,9 +73,14 @@ public sealed partial class ProcessFilterViewModel : ObservableObject
     [ObservableProperty]
     private bool _includeChildren;
 
+    [ObservableProperty]
+    private bool _blockQuic;
+
     partial void OnNameChanged(string value) => IsDirty = true;
 
     partial void OnIncludeChildrenChanged(bool value) => IsDirty = true;
+
+    partial void OnBlockQuicChanged(bool value) => IsDirty = true;
 
     /// <summary>The policies the user ticked, in priority order, read back as one line.</summary>
     [ObservableProperty]
@@ -92,6 +98,7 @@ public sealed partial class ProcessFilterViewModel : ObservableObject
         rule.Name = string.IsNullOrWhiteSpace(Name) ? DefaultName() : Name.Trim();
         rule.Condition = Root.ToModel();
         rule.IncludeChildren = IncludeChildren;
+        rule.BlockQuic = BlockQuic;
         rule.PolicyIds = ChosenPolicyIds();
         // The whole list, not just the ticked part: that is what the window has to come back up as.
         rule.PolicyOrder = Policies.Select(c => c.Policy.Id).ToList();

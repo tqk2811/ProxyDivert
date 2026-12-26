@@ -30,9 +30,9 @@ order of trust:
 
 Step 1 is unavailable in a few cases, and step 2's guess is what remains:
 
-- **UDP and QUIC** — there is no ClientHello to read.
+- **UDP and QUIC** — there is no ClientHello to read (with QUIC blocked by the filter, the browser falls back to TCP).
 - **Server-speaks-first protocols** (SMTP, FTP, SSH) — the peek gives up after 3 seconds.
-- **ECH** — the browser encrypts the ClientHello and the SNI is gone.
+- **ECH** — the SNI is only the outer name (`cloudflare-ech.com`), ignored when another name is known for the IP.
 
 ## Latency for traffic that is not redirected
 

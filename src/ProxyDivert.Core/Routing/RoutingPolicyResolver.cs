@@ -183,26 +183,34 @@ public sealed class RoutingPolicyResolver
         return new RouteDecision(_outbounds[Outbound.DirectId], policies[0].Source, null);
     }
 
-    // UDP that is not DNS. The datagram follows the SAME decision its TCP twin would get, and only
-    // when that decision is a proxy or a VPN do the UDP settings come into it:
+    /// <summary>
+    /// Whether this datagram is refused because its process's filter blocks QUIC: UDP/443 of a
+    /// claimed process, whatever the host, the policies or the outbound.
+    /// </summary>
+    public bool IsQuicBlocked(uint processId, int port)
+        => port == 443 && _policiesByProcessId.IsQuicBlocked(processId);
+
+    // UDP that is not DNS. The filter's QUIC block comes first: a datagram has no name, so a rule
+    // cannot be relied on to claim it (with ECH or an unseen DNS answer it would leave direct while
+    // the same site's TCP is blocked or tunnelled).
     //
-    //   * TCP would go Direct — nothing claimed the destination, or the policy's outbound is Direct
-    //     — then the datagram goes direct too, QUIC included. BlockQuic exists to stop a browser
-    //     from slipping past the proxy over UDP/443 while its TCP is tunnelled; with no proxy in the
-    //     picture there is nothing to slip past, and blocking it only makes the browser spend
-    //     seconds retrying QUIC before it falls back to the TCP that was going to work all along.
-    //   * TCP would be tunnelled: UdpMode decides. ThroughOutbound rides the tunnel when the
-    //     outbound can carry UDP; otherwise the QUIC block applies (a datagram that reaches the
-    //     destination direct carries the real source address), then Direct or Block as configured.
+    // Otherwise the datagram follows the SAME decision its TCP twin would get, and only when that
+    // decision is a proxy or a VPN does UdpMode come into it: ThroughOutbound rides the tunnel
+    // when the outbound can carry UDP and is blocked when it cannot (never leaked); Direct goes
+    // direct.
     //
-    // The UDP settings are read off the first policy, like every setting that is not a rule: a
-    // filter listing three policies would otherwise have three answers to "is QUIC blocked".
+    // UdpMode is read off the first policy, like every setting that is not a rule: a filter listing
+    // three policies would otherwise have three answers.
     public RouteDecision ResolveUdp(RouteTarget target)
     {
         if (target is null) throw new ArgumentNullException(nameof(target));
 
+        if (IsQuicBlocked(target.ProcessId, target.Port))
+            return new RouteDecision(
+                _outbounds[Outbound.BlockId], GetPolicy(target.ProcessId), null, "QUIC blocked by the process filter");
+
         // Read once, and both the settings and the rules come from the same list: asking twice
-        // could see the process re-described in between and answer with one policy's BlockQuic
+        // could see the process re-described in between and answer with one policy's UdpMode
         // against another policy's rules.
         IReadOnlyList<CompiledPolicy> policies = GetCompiledPolicies(target.ProcessId);
         RoutingPolicy policy = policies[0].Source;
@@ -220,7 +228,6 @@ public sealed class RoutingPolicyResolver
                 return tcpDecision;
 
             case UdpMode.ThroughOutbound:
-            case UdpMode.Direct when policy.BlockQuic && target.Port == 443:
                 return new RouteDecision(_outbounds[Outbound.BlockId], policy, tcpDecision.MatchedRule);
 
             case UdpMode.Direct:
