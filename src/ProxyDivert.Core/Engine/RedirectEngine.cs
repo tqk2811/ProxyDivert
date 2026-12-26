@@ -245,6 +245,10 @@ public sealed class RedirectEngine : IDisposable
             UdpDatagramHandler = HandleUdpDatagram,
             ShouldRedirectUdp = ShouldRedirectUdpFlow,
             ShouldRejectUdp = ShouldRejectUdpDatagram,
+            // QUIC. Always held, like the options around it: a save that ticks the QUIC block has
+            // to take effect without a restart, and one datagram let out is enough to undo it.
+            // It also keeps the first datagram of a proxied process from showing the real address.
+            HoldUntrackedUdpPorts = new ushort[] { 443 },
             // Always set for the same reason as the decider below: a save that ticks the box on a
             // filter has to take effect without a restart.
             StripEch = ShouldStripEch,
