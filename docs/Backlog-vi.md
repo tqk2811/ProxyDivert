@@ -12,19 +12,12 @@ Các mục mang mã A/B/C/D/E (ở cuối file) đến từ đợt rà soát to�
 - **Cách sửa:** khi có row giữ state riêng thì đổi sang đối chiếu theo Id (giữ row cũ, chỉ thêm/bớt).
 - **Ngày ghi:** 2026-09-08 (thu hẹp 2026-11-08).
 
-### [Cao] Kết nối qua relay đứng nhiều giây khi mở nhiều kết nối cùng lúc
-
-- **Vấn đề:** ngày 2026-12-26, 17:07:25–17:09:50, chặng `handshake` (chỉ chạy trên loopback) lên tới 9,2 giây và `connect` tới 21 giây. Trong 17:08:16–17:08:25 mỗi giây chỉ một hai việc chạy xong rồi hàng chục kết nối cùng xong trong vài mili giây: giống cạn thread pool, nhưng **chưa có stack chứng minh**. Vẫn tắc 80 giây sau khi đã tắt *Chặn QUIC*. Bản cũ cũng bị: 2026-11-28 10:17, 2026-11-29 14:15, 2026-12-02 13:42. Phút 17:07 có 375 kết nối, cao nhất trong mọi log; *Chặn QUIC* dồn thêm kết nối sang TCP nên có thể làm dễ gặp hơn.
-- **Đã loại trừ:** pump (trễ tối đa ~10 ms trong khoảng đó); 298 thread của tiến trình (mỗi pid được theo dõi có một thread riêng).
-- **Nghi vấn, chưa kiểm:** `SocketTracker.RequestReconcileFromKernel` xếp một lượt quét bảng kernel đồng bộ lên pool mỗi 50 ms mà không chờ lượt trước xong.
-- **Cách làm:** lấy stack bằng quyền admin đúng lúc tắc (`dotnet-stack report -p <pid>`), hoặc ghi log khi hàng chờ của `ThreadPool` dồn lên kèm thời gian mỗi lượt quét; biết chỗ chặn rồi mới sửa.
-- **Ngày ghi:** 2026-12-26.
-
 ### [Vừa] Đo phản ứng của Chrome thật với *Chặn QUIC* và *Gỡ ECH*
 
 - **Vấn đề:** hai tuỳ chọn mới chỉ có unit test. Chưa biết Windows có chuyển ICMP Port Unreachable bơm vào tới socket của Chrome không, Chrome có lùi về TCP ngay không (thả im lặng thì mất 3–10 giây), và Chrome có nối không ECH khi khoá mang số phiên bản lạ không.
 - **Vị trí:** `NatRedirectMiddleware.RejectTowardsProcess`, `EchConfigNeutralizer` trong submodule WinDivert.
 - **Cách kiểm:** log `rejected, the process filter blocks QUIC` rồi so giờ với dòng `tcp pid=… up via …` của cùng trang; cảnh báo `the driver did not accept the ICMP answer` nghĩa là Windows từ chối gói ICMP.
+- **Dấu hiệu 2026-12-26 17:22–17:28:** user thấy trang chậm khi bật *Chặn QUIC* dù relay chạy bình thường (699 kết nối, `handshake` tối đa 1 ms, `connect` giữa 58 ms), nên nghi Chrome chờ hết giờ QUIC rồi mới sang TCP.
 - **Ngày ghi:** 2026-12-26.
 
 ### [Thấp] Đua giữa lưu cấu hình và gắn tiến trình con giữ lại cài đặt cũ
