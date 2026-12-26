@@ -12,15 +12,19 @@ Các mục mang mã A/B/C/D/E (ở cuối file) đến từ đợt rà soát to�
 - **Cách sửa:** khi có row giữ state riêng thì đổi sang đối chiếu theo Id (giữ row cũ, chỉ thêm/bớt).
 - **Ngày ghi:** 2026-09-08 (thu hẹp 2026-11-08).
 
-### [Vừa] Đo phản ứng của Chrome thật với *Chặn QUIC* và *Gỡ ECH*
+### [Vừa] *Chặn QUIC*: nửa giây đầu khi Chrome vừa mở vẫn lọt
 
-- **Vấn đề:** hai tuỳ chọn mới chưa được đo hết trên Chrome thật. Chưa biết gói QUIC Version Negotiation bơm vào có tới socket của Chrome không, Chrome có lùi về TCP ngay không (không nhận được trả lời thì mất 3–10 giây), và Chrome có nối không ECH khi khoá mang số phiên bản lạ không.
-- **Vị trí:** `NatRedirectMiddleware.RejectTowardsProcess`, `EchConfigNeutralizer` trong submodule WinDivert.
-- **Cách kiểm:** log `rejected, the process filter blocks QUIC` rồi so giờ với dòng `tcp pid=… up via …` của cùng trang; mức Trace có `answer=quic`. Chắc chắn nhất là NetLog của Chrome (`chrome://net-export`): phiên QUIC phải đóng bằng `QUIC_INVALID_VERSION`.
-- **Đã đo 2026-12-26:** gói ICMP bơm vào được driver nhận nhưng không tới socket UDP (Windows 11, IPv4 và IPv6), nên đổi sang Version Negotiation. Thử qua loopback với msquic: có trả lời thì bỏ sau 153 ms, không trả lời thì chờ 11 giây.
-- **Đã đo trên Chrome thật 2026-12-26 17:54:** Chrome đóng socket trong 1 ms khi nhận Version Negotiation trước câu trả lời của máy chủ; nhưng phần lớn luồng vẫn treo tới khoảng 30 giây vì gói Initial không tới pump. Nguyên nhân: driver khác giữ rồi bơm lại gói đầu của mỗi luồng UDP (máy có `idmwfp.sys` của IDM và ExitLag, chưa tách được cái nào), gói đó mang cờ `impostor` và bị bộ lọc bỏ qua (200 socket mới gửi mỗi cái 1 gói: bắt được 0). Bộ lọc nay bắt cả gói đó; cần đo lại trên Chrome.
-- **Giới hạn đã biết:** (1) tiến trình chưa kịp được gắn lúc gửi datagram đầu thì datagram đó vẫn ra ngoài, máy chủ trả lời và phiên treo như cũ; nếu còn thấy ở tab đầu sau khi mở Chrome thì tính tới việc thả gói chiều về từ cổng 443 của luồng bị chặn. (2) Phiên QUIC đang chạy lúc bật *Chặn QUIC* phải tự hết giờ, vì Version Negotiation chỉ có tác dụng lúc bắt tay.
-- **Dấu hiệu 2026-12-26 17:22–17:28:** user thấy trang chậm khi bật *Chặn QUIC* dù relay chạy bình thường (699 kết nối, `handshake` tối đa 1 ms, `connect` giữa 58 ms), nên nghi Chrome chờ hết giờ QUIC rồi mới sang TCP.
+- **Vấn đề:** Chrome gửi gói QUIC đầu tiên khoảng 0,5 giây trước khi tiến trình mạng của nó được gắn, nên các luồng đó được thả ra ngoài. Bị chặn sau đó thì chúng treo 5–7 giây (2 luồng trong lần đo 2026-12-26 18:06).
+- **Vị trí:** `src/ProxyDivert.Core/Processes/ProcessRuleTracker.cs`, `NatRedirectMiddleware.DecideHeldUdpAsync` trong submodule WinDivert.
+- **Hướng làm:** gắn tiến trình con ngay khi thấy pid lạ gửi gói đang giữ (hỏi luật theo pid thay vì chờ lượt quét), hoặc thả gói chiều về từ cổng 443 của luồng bị chặn.
+- **Giới hạn chấp nhận:** phiên QUIC đang chạy lúc bật *Chặn QUIC* phải tự hết giờ, vì Version Negotiation chỉ có tác dụng lúc bắt tay và ICMP bơm vào không tới được socket (đo trên Windows 11).
+- **Ngày ghi:** 2026-12-26.
+
+### [Thấp] Đo phản ứng của Chrome thật với *Gỡ ECH*
+
+- **Vấn đề:** chưa biết Chrome có nối không ECH khi khoá mang số phiên bản lạ không; mới chỉ có unit test.
+- **Vị trí:** `EchConfigNeutralizer` trong submodule WinDivert.
+- **Cách kiểm:** bật *Gỡ ECH*, mở một trang có ECH rồi xem log có ghi tên miền thật thay vì `cloudflare-ech.com` không.
 - **Ngày ghi:** 2026-12-26.
 
 ### [Thấp] Đua giữa lưu cấu hình và gắn tiến trình con giữ lại cài đặt cũ
